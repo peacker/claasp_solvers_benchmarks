@@ -439,6 +439,7 @@ JS = """const assetVersion = "__ASSET_VERSION__";
 const dimensions = [
   ["tier", "Tier", record => record.tier],
   ["primitive", "Primitive", record => record.primitive],
+  ["source_case", "Source Case", record => record.provenance?.source_case],
   ["primitive_family", "Primitive Family", record => record.primitive_family],
   ["goal", "Task", record => record.goal],
   ["construction", "Construction", record => record.parameters?.construction],
@@ -520,6 +521,7 @@ const runColumns = [
   }],
   ["bound", "Lower Bound", record => record.verification?.lower_bound],
   ["proof", "Proof Time", record => fmtSeconds(record.timing.proof_time_seconds)],
+  ["affinity", "CPU Affinity", record => record.execution.affinity],
   ["analysis", "Analysis", record => record.analysis],
   ["model", "Model", record => record.model_family],
   ["solver", "Solver", record => record.execution.solver],

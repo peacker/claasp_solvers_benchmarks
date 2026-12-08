@@ -113,12 +113,12 @@ def check_maxsat(source, folder, model, literals, cost):
     return witness
 
 
-def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir):
+def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir, cpu):
     executable, *options = COMMANDS[engine]
     weights = json.loads((source / "objective.json").read_text())["dimacs_ids"]
     problem = folder / "model.wcnf"
     variables = write_wcnf(source / "model.cnf", weights, problem)
-    command = ["taskset", "-c", "0", str(binary_dir / executable), *options, str(problem)]
+    command = ["taskset", "-c", str(cpu), str(binary_dir / executable), *options, str(problem)]
     start = time.monotonic()
     log_path = folder / "solver.log"
     timed_out = False
@@ -151,7 +151,7 @@ def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir):
     return result
 
 
-def trial(benchmark, engine, root, output, revision, repeat):
+def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
     import run_remaining
     from native_smoke import witness as check_lp_witness
 
@@ -163,7 +163,10 @@ def trial(benchmark, engine, root, output, revision, repeat):
     record_file = folder / "result.json"
     if record_file.exists():
         previous = json.loads(record_file.read_text())
-        if previous["status"] != "error":
+        prior = previous["execution"]
+        if (previous["status"] != "error" and previous["claasp"]["revision"] == revision
+                and prior["affinity"] == list(range(cpu, cpu + cores))
+                and prior["timeout_seconds"] == execution.timeout_seconds):
             return previous
     if folder.exists():
         folder.rename(folder.with_name(f"{name}.previous-{time.time_ns()}"))
@@ -189,10 +192,18 @@ def trial(benchmark, engine, root, output, revision, repeat):
     outer_start = time.monotonic()
     try:
         if engine == "rc2":
-            run = rc2_trial(source, folder, original, seconds, 0)
+            run = rc2_trial(source, folder, original, seconds, cpu)
         elif engine in COMMANDS:
             run = external_maxsat_trial(engine, source, folder, original, seconds,
-                                        root / "solvers" / "maxsat" / "bin")
+                                        root / "solvers" / "maxsat" / "bin", cpu)
+        elif cpu:
+            from types import SimpleNamespace
+            from native_smoke import run as run_native
+
+            run = run_native(engine, staged_lp, folder, original,
+                             SimpleNamespace(cores=1, seed=seed, seconds=seconds, cpu_start=cpu))
+            if run.get("cpu_affinity") != [cpu]:
+                raise RuntimeError("native launcher did not honor the requested CPU")
         else:
             run = run_remaining.discrete(engine, folder, cores, seed, seconds, model, inputs, feasibility)
         witness = run.get("witness")
@@ -238,7 +249,7 @@ def trial(benchmark, engine, root, output, revision, repeat):
         "execution": {"runner": "epyc2", "host": socket.gethostname(), "solver": engine,
                       "seed": seed, "repeat": repeat, "num_threads": cores,
                       "observed_threads": actual, "timeout_seconds": seconds,
-                      "affinity": list(range(cores))},
+                      "affinity": list(range(cpu, cpu + cores))},
         "claasp": {"version": "5.0.0rc1", "revision": revision},
         "cipher": {"parameters": benchmark.parameters},
         "resources": {"peak_memory_mb": None},
@@ -280,6 +291,8 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--revision-file", type=Path, default=Path("CLAASP_REVISION"))
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--single-cpu", type=int, default=0)
+    parser.add_argument("--stop-by", type=int, help="Unix timestamp after which no new trial may start")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--rc2-worker", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -304,12 +317,15 @@ def main():
     validated = set()
     for case in cases:
         ex = case.execution
+        if args.single_cpu and (ex.num_threads != 1 or case.goal == "decide_weight_threshold" or
+                                not set(ex.task["engines"]) <= {*COMMANDS, "rc2", "innovium", "gurobi"}):
+            parser.error("alternate affinity requires one-core MaxSAT or native MILP optimization")
         source = (root / "claasp" / ex.task["source_case"]).resolve(strict=True)
         if (ex.runner != "epyc2" or ex.num_threads not in {1, 8, 32} or
                 case.goal not in {"decide_weight_threshold", "minimize_trail_weight", "minimize_active_sboxes"} or
                 not source.is_relative_to(root / "claasp") or
                 not set(ex.task["engines"]) <= VERSIONS.keys() or
-                not set(range(ex.num_threads)) <= os.sched_getaffinity(0)):
+                not set(range(args.single_cpu, args.single_cpu + ex.num_threads)) <= os.sched_getaffinity(0)):
             parser.error(f"invalid EPYC2 settings for {case.id}")
         if ex.num_threads > 8 and "gurobi" in ex.task["engines"]:
             parser.error("EPYC2's Gurobi license caps optimization at eight threads")
@@ -333,7 +349,10 @@ def main():
     for case in cases:
         for repeat in range(1, args.repeat + 1):
             for engine in case.execution.task["engines"]:
-                record = trial(case, engine, root, output, revision, repeat)
+                if args.stop_by and time.time() + case.execution.timeout_seconds + 20 >= args.stop_by:
+                    print("Overnight deadline would leave less than a full trial budget.", flush=True)
+                    return
+                record = trial(case, engine, root, output, revision, repeat, args.single_cpu)
                 records.append(record)
                 refresh_records(records, output, summarize, write_json)
                 print(case.id, engine, record["status"], record["timing"]["wall_time_seconds"], flush=True)
