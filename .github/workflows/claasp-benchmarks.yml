@@ -31,7 +31,7 @@ jobs:
         run: python -m claasp_bench run benchmarks/fixtures --output fixture-results --runner synthetic --fail-on-benchmark-error
       - name: Test benchmark harness
         run: python -m unittest discover -s tests
-      - name: Load approved EPYC2 results or preview fixtures
+      - name: Load EPYC2 and archived results
         run: |
           python - <<'PYTHON'
           from pathlib import Path
@@ -45,8 +45,12 @@ jobs:
           for record in records:
               if record["claasp"]["revision"] != pin or record["execution"]["runner"] != "epyc2":
                   raise ValueError("Published results must use the pinned CLAASP revision and EPYC2")
-          if records:
-              append_jsonl(Path("results/results.jsonl"), records)
+          archived = load_result_records(Path("archived-results"))
+          for record in archived:
+              if record["execution"]["runner"] != "docker" or not record["claasp_output"].get("version"):
+                  raise ValueError("Archived results must identify the Docker runner and CLAASP version")
+          if records or archived:
+              append_jsonl(Path("results/results.jsonl"), [*records, *archived])
           else:
               shutil.copytree("fixture-results", "results")
           PYTHON
