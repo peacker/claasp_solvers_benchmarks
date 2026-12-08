@@ -757,7 +757,8 @@ function instanceKey(record) {
     record.claasp?.revision,
     record.execution.runner,
     record.execution.host,
-    record.execution.num_threads
+    record.execution.num_threads,
+    record.tier
   ].join(" | ");
 }
 

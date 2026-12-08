@@ -253,14 +253,15 @@ def main():
         ex = case.execution
         source = (root / "claasp" / ex.task["source_case"]).resolve(strict=True)
         if (ex.runner != "epyc2" or ex.num_threads not in {1, 8, 32} or
+                case.goal not in {"decide_weight_threshold", "minimize_trail_weight", "minimize_active_sboxes"} or
                 not source.is_relative_to(root / "claasp") or
                 not set(ex.task["engines"]) <= VERSIONS.keys() or
                 not set(range(ex.num_threads)) <= os.sched_getaffinity(0)):
             parser.error(f"invalid EPYC2 settings for {case.id}")
         if ex.num_threads > 8 and "gurobi" in ex.task["engines"]:
             parser.error("EPYC2's Gurobi license caps optimization at eight threads")
-        if ex.num_threads != 1 and "rc2" in ex.task["engines"]:
-            parser.error("the RC2 configuration is single-threaded")
+        if "rc2" in ex.task["engines"] and (ex.num_threads != 1 or case.goal == "decide_weight_threshold"):
+            parser.error("RC2 requires a one-core optimization case")
         if source not in validated:
             for path in sorted(source.glob("model.*")) + sorted(source.glob("objective.json")):
                 if checksums.get(str(path.relative_to(root))) != sha256(path.read_bytes()).hexdigest():

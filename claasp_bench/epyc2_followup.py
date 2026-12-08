@@ -53,7 +53,8 @@ def main():
             if all(row["status"] == "timeout" for row in rows):
                 key = (case["goal"], case["analysis"])
                 order = (*rank(rows), case["id"])
-                hard_controls.setdefault(key, (order, case, path))
+                if key not in hard_controls or order < hard_controls[key][0]:
+                    hard_controls[key] = (order, case, path)
             continue
         key = (case["goal"], case["analysis"], tuple(sorted(answers)) if case["goal"] == "decide_weight_threshold" else ())
         order = (*rank(rows), case["id"])
