@@ -226,3 +226,9 @@ objective against the same LP used by the other backends.
 
 The executable archives and corresponding source are available from the
 [MaxSAT Evaluation 2026 artifact](https://zenodo.org/records/21358014).
+
+The dashboard's **CLAASP Version** filter includes the archived GitHub-hosted
+v3.2.0 runs and the pinned EPYC2 runs. The archived export records the version
+and has no source commit, so its revision is shown as **Not recorded**.
+The **CLAASP Revision** checkbox under **Columns** only shows or hides the
+revision column. Use the filters above the tabs to select results.

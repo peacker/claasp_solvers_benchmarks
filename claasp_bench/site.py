@@ -25,7 +25,7 @@ HTML = """<!doctype html>
       <summary>About this dashboard</summary>
       <div class="site-about-body">
         <p>This dashboard reports automated cryptanalysis benchmarks run with <a href="https://github.com/Crypto-TII/claasp" target="_blank" rel="noopener">CLAASP</a> — a Python/Sage library for the algebraic analysis of symmetric cryptographic primitives. Each benchmark encodes a cryptanalytic challenge (finding XOR differential or linear trails, proving bounds, enumerating trails) for a specific cipher, then runs a full solver sweep comparing SAT, SMT, MILP, and CP (MiniZinc) backends.</p>
-        <p>Runs execute automatically via GitHub Actions inside a pinned Docker image. Each row records build time, solve time, peak memory, model size, and solver-specific metadata. Use the filters to slice by primitive, analysis, model family, solver, status, and duration — multiple values can be selected per filter.</p>
+        <p>Archived results come from GitHub Actions. Current CLAASP v5 results come from EPYC2. Use the CLAASP Version filter to choose a release and CLAASP Revision to choose a recorded commit. The Columns checkboxes control which fields Full Database displays.</p>
         <p>Source: <a href="https://github.com/peacker/claasp_solvers_benchmarks" target="_blank" rel="noopener">github.com/peacker/claasp_solvers_benchmarks</a></p>
       </div>
     </details>
@@ -445,7 +445,8 @@ const dimensions = [
   ["operations", "Nonlinear Operations", record => (record.parameters?.nonlinear_operations || []).join(", ")],
   ["endpoints", "Endpoints", record => record.parameters?.endpoints],
   ["host", "Host", record => record.execution.host || record.execution.machine?.node],
-  ["revision", "CLAASP Revision", record => record.claasp?.revision],
+  ["version", "CLAASP Version", claaspVersion],
+  ["revision", "CLAASP Revision", claaspRevision],
   ["analysis", "Analysis", record => record.analysis],
   ["claasp_method", "CLAASP Method", record => claaspMethod(record)],
   ["model_family", "Model", record => record.model_family],
@@ -511,7 +512,8 @@ const runColumns = [
   ["architecture", "Architecture", record => architecture(record)],
   ["claasp_method", "CLAASP Method", record => claaspMethod(record)],
   ["goal", "Task", record => record.goal],
-  ["revision", "CLAASP Revision", record => record.claasp?.revision],
+  ["version", "CLAASP Version", claaspVersion],
+  ["revision", "CLAASP Revision", claaspRevision],
   ["objective", "Objective", record => {
     if (record.goal === "decide_weight_threshold" && record.analysis === "linear") return null;
     return record.verification?.witness?.objective;
@@ -543,7 +545,7 @@ const runColumns = [
   ["build", "Build", record => fmtSeconds(record.timing.build_time_seconds)],
   ["solve", "Solve", record => fmtSeconds(record.timing.solve_time_seconds)],
   ["wall", "Wall", record => fmtSeconds(record.timing.wall_time_seconds)],
-  ["memory", "Memory", record => fmtMemory(record.resources.peak_memory_mb)],
+  ["memory", "Memory", record => fmtMemory(record.resources?.peak_memory_mb)],
   ["model_size", "Model Size", record => modelSize(record)],
   ["claasp_output", "CLAASP Output", record => fmtValue(record.claasp_output || {})],
   ["solver_output", "Solver Output", record => fmtValue(record.solver_output || {})],
@@ -636,6 +638,14 @@ function architecture(record) {
   const cores = machine.usable_cpu_count || machine.cpu_count;
   if (record.execution.host) return record.execution.host;
   return `${fmtValue(cpu)}; cores=${fmtValue(cores)}; ${fmtValue(machine.platform || machine.machine)}`;
+}
+
+function claaspVersion(record) {
+  return record.claasp?.version || record.claasp_output?.version || "Not recorded";
+}
+
+function claaspRevision(record) {
+  return record.claasp?.revision || "Not recorded";
 }
 
 function claaspMethod(record) {
@@ -754,7 +764,8 @@ function instanceKey(record) {
     claaspMethod(record),
     record.goal,
     record.analysis,
-    record.claasp?.revision,
+    claaspVersion(record),
+    claaspRevision(record),
     record.execution.runner,
     record.execution.host,
     record.execution.num_threads,
