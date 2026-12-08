@@ -15,15 +15,19 @@ import subprocess
 import sys
 import time
 
+from .maxsat import COMMANDS, read_answer, write_wcnf
+
 
 VERSIONS = {
     "innovium": "79dbb08", "gurobi": "11.0.0", "scip": "9.2.3",
     "kissat": "4.0.4", "chuffed": "0.13.2", "z3": "4.15.4",
     "cp-sat": "9.14.6206", "rc2": "PySAT 1.8.dev24 / Glucose 3",
+    **{engine: "MaxSAT Evaluation 2026" for engine in COMMANDS},
 }
 FAMILIES = {
     "innovium": "milp", "gurobi": "milp", "scip": "milp", "kissat": "sat",
     "chuffed": "cp", "z3": "smt", "cp-sat": "cp", "rc2": "maxsat",
+    **dict.fromkeys(COMMANDS, "maxsat"),
 }
 STATUS = {
     "optimal": "optimum", "feasible": "sat", "infeasible": "unsat",
@@ -68,7 +72,6 @@ def solve_rc2(source):
 
 
 def rc2_trial(source, folder, model, seconds, cpu):
-    import run_remaining
     from native_smoke import TIME
 
     command = ["taskset", "-c", str(cpu), "/usr/bin/time", "-o",
@@ -90,17 +93,62 @@ def rc2_trial(source, folder, model, seconds, cpu):
     answer = json.loads((folder / "solver.log").read_text())
     if answer["model"] is None:
         return {"status": "infeasible", "wall_seconds": wall, "command": command, "workers_observed": 1}
+    witness = check_maxsat(source, folder, model, answer["model"], answer["cost"])
+    return {"status": "optimal", "witness": witness, "wall_seconds": wall,
+            "final_lower_bound": answer["cost"], "workers_observed": 1, "command": command}
+
+
+def check_maxsat(source, folder, model, literals, cost):
+    import run_remaining
+
     names = run_remaining.MZN_BOOL.findall((source / "model.mzn").read_text())
     if not names:
         names = run_remaining.MZN_INT.findall((source / "model.mzn").read_text())
     if len(names) != model.getNVars():
         raise ValueError("DIMACS column mapping does not match the original model")
-    values = {names[abs(lit) - 1]: int(lit > 0) for lit in answer["model"] if abs(lit) <= len(names)}
+    values = {names[abs(lit) - 1]: int(lit > 0) for lit in literals if abs(lit) <= len(names)}
     witness = run_remaining.checked(model, folder, values)
-    if not witness["valid"] or witness["objective"] != answer["cost"]:
-        raise ValueError("RC2 objective or witness failed source-model verification")
-    return {"status": "optimal", "witness": witness, "wall_seconds": wall,
-            "final_lower_bound": answer["cost"], "workers_observed": 1, "command": command}
+    if not witness["valid"] or witness["objective"] != cost:
+        raise ValueError("MaxSAT objective or witness failed source-model verification")
+    return witness
+
+
+def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir):
+    executable, *options = COMMANDS[engine]
+    weights = json.loads((source / "objective.json").read_text())["dimacs_ids"]
+    problem = folder / "model.wcnf"
+    variables = write_wcnf(source / "model.cnf", weights, problem)
+    command = ["taskset", "-c", "0", str(binary_dir / executable), *options, str(problem)]
+    start = time.monotonic()
+    log_path = folder / "solver.log"
+    timed_out = False
+    with log_path.open("w") as log:
+        with subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                              start_new_session=True) as proc:
+            try:
+                proc.wait(timeout=seconds)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+    wall = time.monotonic() - start
+    result = {"status": "time_limit", "wall_seconds": wall, "workers_observed": 1,
+              "command": command, "input_sha256": sha256(problem.read_bytes()).hexdigest(),
+              "solver_sha256": sha256(Path(command[3]).read_bytes()).hexdigest()}
+    if timed_out:
+        return result
+    status, cost, literals = read_answer(log_path.read_text(errors="replace"), variables)
+    result["status"] = status
+    if proc.returncode not in {0, 10, 20, 30} or status == "unknown":
+        raise RuntimeError(f"{engine} returned exit {proc.returncode}, see {log_path}")
+    if literals is not None:
+        result["witness"] = check_maxsat(source, folder, model, literals, cost)
+    if status == "optimal":
+        result["final_lower_bound"] = cost
+    return result
 
 
 def trial(benchmark, engine, root, output, revision, repeat):
@@ -142,6 +190,9 @@ def trial(benchmark, engine, root, output, revision, repeat):
     try:
         if engine == "rc2":
             run = rc2_trial(source, folder, original, seconds, 0)
+        elif engine in COMMANDS:
+            run = external_maxsat_trial(engine, source, folder, original, seconds,
+                                        root / "solvers" / "maxsat" / "bin")
         else:
             run = run_remaining.discrete(engine, folder, cores, seed, seconds, model, inputs, feasibility)
         witness = run.get("witness")
@@ -191,7 +242,9 @@ def trial(benchmark, engine, root, output, revision, repeat):
         "claasp": {"version": "5.0.0rc1", "revision": revision},
         "cipher": {"parameters": benchmark.parameters},
         "resources": {"peak_memory_mb": None},
-        "solver_output": {"solver_version": VERSIONS[engine]},
+        "solver_output": {"solver_version": VERSIONS[engine],
+                          "solver_sha256": run.get("solver_sha256"),
+                          "solver_options": list(COMMANDS[engine][1:]) if engine in COMMANDS else None},
         "error": run.get("error"),
         "solver": {"name": engine, "version": VERSIONS[engine]},
         "timing": {"wall_time_seconds": run.get("wall_seconds"),
@@ -199,7 +252,7 @@ def trial(benchmark, engine, root, output, revision, repeat):
                    "build_time_seconds": setup_seconds, "outer_wall_seconds": outer_seconds,
                    "time_to_first_solution_seconds": first, "proof_time_seconds": proof_time},
         "provenance": {"source_case": task["source_case"], "source_lp_sha256": sha256(staged_lp.read_bytes()).hexdigest(),
-                       "input_sha256": sha256((inputs / f"model.{suffix}").read_bytes()).hexdigest()},
+                       "input_sha256": run.get("input_sha256") or sha256((inputs / f"model.{suffix}").read_bytes()).hexdigest()},
         "verification": {"witness": run.get("witness"), "lower_bound": run.get("final_lower_bound"),
                          "solver_status": run["status"], "error": run.get("error")},
     }
@@ -260,8 +313,13 @@ def main():
             parser.error(f"invalid EPYC2 settings for {case.id}")
         if ex.num_threads > 8 and "gurobi" in ex.task["engines"]:
             parser.error("EPYC2's Gurobi license caps optimization at eight threads")
-        if "rc2" in ex.task["engines"] and (ex.num_threads != 1 or case.goal == "decide_weight_threshold"):
-            parser.error("RC2 requires a one-core optimization case")
+        maxsat_engines = {engine for engine in ex.task["engines"] if FAMILIES[engine] == "maxsat"}
+        if maxsat_engines and (ex.num_threads != 1 or case.goal == "decide_weight_threshold"):
+            parser.error("MaxSAT engines require a one-core optimization case")
+        for engine in maxsat_engines.intersection(COMMANDS):
+            binary = root / "solvers" / "maxsat" / "bin" / COMMANDS[engine][0]
+            if not os.access(binary, os.X_OK):
+                parser.error(f"missing executable {binary}")
         if source not in validated:
             for path in sorted(source.glob("model.*")) + sorted(source.glob("objective.json")):
                 if checksums.get(str(path.relative_to(root))) != sha256(path.read_bytes()).hexdigest():

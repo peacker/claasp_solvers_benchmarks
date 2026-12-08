@@ -196,3 +196,33 @@ Each result record contains:
 - **Artifacts**: Docker stdout/stderr excerpts, worker details
 
 Missing fields are reported as `NA` in the dashboard and Markdown report.
+
+## MaxSAT tools image
+
+`scripts/build-maxsat-image.sh` builds `claasp-bench-maxsat:mse2026-amd64`.
+It verifies SHA-256 checksums for the exact MaxSAT Evaluation 2026 archives.
+The image includes UWrMaxSAT, WMaxCDCL, CASHWMaxSAT, and the Open-WBO binary
+shipped in the WMaxCDCL archive. The published competition bundles contain
+Linux x86-64 executables. Set `MAXSAT_BASE_IMAGE` to layer the tools onto an
+existing Linux AMD64 CLAASP image. The default standalone image uses the same
+Ubuntu base revision as the pinned CLAASP v5 image.
+
+To stage these binaries for the native runner on EPYC2:
+
+```sh
+mkdir -p suite-v1/solvers/maxsat/bin
+container=$(docker create claasp-bench-maxsat:mse2026-amd64)
+docker cp "$container:/usr/local/bin/." suite-v1/solvers/maxsat/bin/
+docker rm "$container"
+```
+
+One-core optimization manifests can select `uwrmaxsat`, `wmaxcdcl`,
+`cashwmaxsat`, or `open-wbo`. The harness disables SCIP for UWrMaxSAT and
+CASHWMaxSAT and invokes the standalone WMaxCDCL binary. These configurations
+differ from the competition entries that enable SCIP. The harness converts
+the staged clauses into hard clauses and adds one unit-cost soft clause
+per weight bit. It independently checks the returned assignment and
+objective against the same LP used by the other backends.
+
+The executable archives and corresponding source are available from the
+[MaxSAT Evaluation 2026 artifact](https://zenodo.org/records/21358014).
