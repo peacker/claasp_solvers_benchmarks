@@ -58,16 +58,21 @@ def markdown_report(results_dir: Path) -> str:
         f"Best wall time: {_fmt_seconds(summary['best_wall_time_seconds'])}",
         f"Median wall time: {_fmt_seconds(summary['median_wall_time_seconds'])}",
         "",
-        "| Benchmark | Primitive | Cipher Parameters | Architecture | CLAASP Method | Goal | Analysis | Model | Solver | Solver Version | Solver Options | Status | Cores | Build | Solve | Wall | Memory | Model Size | CLAASP Output | Solver Output | Error | Artifacts |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---:|---:|---:|---:|---:|---|---|---|---|---|",
+        "| Benchmark | Primitive | Cipher Parameters | Architecture | CLAASP Method | Goal | Analysis | Model | Solver | Solver Version | Solver Options | Status | Workers | Objective | Lower bound | Witness checked | Build | Solve | Wall | Memory | Model Size | CLAASP Output | Solver Output | Error | Artifacts |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|---|---|---|---|---|",
     ]
     for record in sorted(records, key=lambda item: item["benchmark_id"]):
         execution = record["execution"]
         cipher = record.get("cipher", {})
         model = record.get("model", {})
+        verification = record.get("verification", {})
+        witness = verification.get("witness") or {}
+        objective = witness.get("objective")
+        if record["goal"] == "decide_weight_threshold" and record.get("analysis") == "linear":
+            objective = None
         lines.append(
             "| {benchmark} | {primitive} | {params} | {arch} | {method} | {goal} | {analysis} | {model_family} | {solver} | "
-            "{solver_version} | {solver_options} | {status} | {cores} | {build} | {solve} | {wall} | {memory} | {model_size} | {claasp_output} | {solver_output} | "
+            "{solver_version} | {solver_options} | {status} | {cores} | {objective} | {bound} | {checked} | {build} | {solve} | {wall} | {memory} | {model_size} | {claasp_output} | {solver_output} | "
             "{error} | {artifacts} |".format(
                 benchmark=record["benchmark_id"],
                 primitive=record["primitive"],
@@ -88,11 +93,14 @@ def markdown_report(results_dir: Path) -> str:
                     }
                 ),
                 status=record["status"],
-                cores=_fmt_value(execution.get("machine", {}).get("usable_cpu_count")),
+                cores=_fmt_value(execution.get("observed_threads")),
+                objective=_fmt_value(objective),
+                bound=_fmt_value(verification.get("lower_bound")),
+                checked=_fmt_value(witness.get("valid")),
                 build=_fmt_seconds(record["timing"].get("build_time_seconds")),
                 solve=_fmt_seconds(record["timing"].get("solve_time_seconds")),
                 wall=_fmt_seconds(record["timing"].get("wall_time_seconds")),
-                memory=_fmt_memory(record["resources"].get("peak_memory_mb")),
+                memory=_fmt_memory(record.get("resources", {}).get("peak_memory_mb")),
                 model_size=_fmt_value(model),
                 claasp_output=_fmt_value(record.get("claasp_output", {})),
                 solver_output=_fmt_value(record.get("solver_output", {})),

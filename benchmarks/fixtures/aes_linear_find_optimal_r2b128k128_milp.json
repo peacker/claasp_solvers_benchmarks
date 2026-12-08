@@ -3,7 +3,7 @@
   "tier": "nightly",
   "primitive": "AES",
   "primitive_family": "word_based_SPN",
-  "goal": "prove_bound",
+  "goal": "minimize_trail_weight",
   "analysis": "linear",
   "parameters": {
     "number_of_rounds": 2,

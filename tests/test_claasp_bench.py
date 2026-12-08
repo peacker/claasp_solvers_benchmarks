@@ -83,14 +83,16 @@ class ClaaspBenchTests(unittest.TestCase):
         self.assertIn("permutation", families)
         self.assertIn("find_one_trail", goals)
         self.assertIn("enumerate_trails", goals)
-        self.assertIn("prove_bound", goals)
+        self.assertIn("minimize_trail_weight", goals)
         self.assertIn("differential", analyses)
         self.assertIn("linear", analyses)
 
     def test_taxonomy_contains_expected_dimensions(self) -> None:
-        self.assertEqual(len(TAXONOMY["goal"]), 6)
-        self.assertEqual(len(TAXONOMY["primitive_family"]), 6)
-        self.assertEqual(len(TAXONOMY["analysis"]), 6)
+        self.assertIn("decide_weight_threshold", TAXONOMY["goal"])
+        self.assertIn("prove_bound", TAXONOMY["goal"])
+        self.assertIn("truncated_differential", TAXONOMY["analysis"])
+        self.assertIn("boomerang", TAXONOMY["analysis"])
+        self.assertIn("Feistel", TAXONOMY["primitive_family"])
 
     def test_benchmark_fields_use_allowed_values(self) -> None:
         """CI validation: every benchmark JSON uses only taxonomy-approved values."""

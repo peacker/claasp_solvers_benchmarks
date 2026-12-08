@@ -12,6 +12,9 @@ from .taxonomy import RESULT_STATUSES, TAXONOMY
 # Any unrecognised key in execution is silently ignored.
 _TASK_KEYS = frozenset({
     "kind",
+    "source_case",
+    "engines",
+    "weight_limit",
     "solver_timeout_seconds",
     "available_only",
     "solver_families",

@@ -3,7 +3,7 @@
   "tier": "smoke",
   "primitive": "Ascon",
   "primitive_family": "permutation",
-  "goal": "prove_bound",
+  "goal": "minimize_trail_weight",
   "analysis": "linear",
   "parameters": {
     "number_of_rounds": 2,

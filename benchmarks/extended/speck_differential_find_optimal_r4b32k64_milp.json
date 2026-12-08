@@ -15,7 +15,7 @@
     "solver_timeout_seconds": 300,
     "timeout_seconds": 3600
   },
-  "goal": "prove_bound",
+  "goal": "minimize_trail_weight",
   "id": "extended_speck_xor_differential_find_optimal_milp",
   "parameters": {
     "block_bit_size": 32,

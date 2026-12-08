@@ -1,0 +1,36 @@
+{
+  "id": "pilot_09_keccak800-3r-w22",
+  "tier": "pilot",
+  "primitive": "Keccak-800",
+  "primitive_family": "permutation",
+  "goal": "decide_weight_threshold",
+  "analysis": "linear",
+  "parameters": {
+    "number_of_rounds": 3,
+    "construction": "SPN",
+    "nonlinear_operations": [
+      "and"
+    ],
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "key_difference": "not_applicable",
+    "weight_limit": 22
+  },
+  "execution": {
+    "runner": "epyc2",
+    "solver": "explicit",
+    "kind": "staged_model",
+    "timeout_seconds": 300,
+    "num_threads": 1,
+    "seed": 1,
+    "source_case": "keccak800-3r-w22",
+    "engines": [
+      "innovium",
+      "gurobi",
+      "z3",
+      "chuffed",
+      "kissat"
+    ],
+    "weight_limit": 22
+  }
+}

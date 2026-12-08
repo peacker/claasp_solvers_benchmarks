@@ -6,6 +6,14 @@ TAXONOMY = {
     # challenge fields
     "goal": [
         "find_one_trail",
+        "minimize_trail_weight",
+        "minimize_active_sboxes",
+        "decide_weight_threshold",
+        "verify_trail",
+        "complete_trail",
+        "prove_endpoint_impossible",
+        "discover_endpoint_pair",
+        "evaluate_hull",
         "prove_bound",
         "enumerate_trails",
         "estimate_probability",
@@ -24,6 +32,9 @@ TAXONOMY = {
         "differential",
         "linear",
         "differential_linear",
+        "truncated_differential",
+        "division_property",
+        "boomerang",
         "rotational_xor",
         "impossible_differential",
         "integral",
@@ -31,9 +42,11 @@ TAXONOMY = {
     # execution fields
     "runner": [
         "docker",
+        "epyc2",
         "synthetic",
     ],
     "kind": [
+        "staged_model",
         "claasp_import_check",
         "claasp_cipher_metadata",
         "claasp_xor_differential_find_one",
@@ -48,6 +61,8 @@ TAXONOMY = {
     ],
     "solver_family": [
         "sat",
+        "maxsat",
+        "miqcp",
         "smt",
         "milp",
         "cp",
@@ -66,6 +81,9 @@ PRIMITIVES = [
     "AES-192",
     "AES-256",
     "Ascon",
+    "CRAFT",
+    "Midori",
+    "Keccak-800",
     "Gimli",
     "PRESENT",
     "Speck-8/16",
