@@ -10,30 +10,17 @@ Each benchmark encodes a cryptanalytic challenge (XOR differential/linear trail 
 
 ## Benchmark taxonomy
 
-A benchmark manifest describes:
+Each manifest identifies a task (`goal`), cryptanalytic property (`analysis`), primitive, and instance conditions (`parameters`). For the EPYC2 pilot, the manifest specifies the round construction, nonlinear operations, free endpoints, nonzero input condition, key-difference assumption, and any weight limit. An SPN or Feistel construction can be filtered independently of its nonlinear operation and of the primitive family.
 
-| Field | Description |
+| Pilot task | Completion |
 |---|---|
-| `id` | Unique stable identifier |
-| `tier` | `smoke` (runs on every push to main), `nightly` (scheduled daily), `fixture` (deterministic, no Docker) |
-| `primitive` | Cipher under test (e.g. `Speck-32/64`, `AES-128`, `Ascon`) |
-| `primitive_family` | Cipher family — must be one of: `ARX`, `word_based_SPN`, `bit_based_SPN`, `Feistel`, `permutation`, `hash_component` |
-| `goal` | Cryptanalytic goal — must be one of: `find_one_trail`, `prove_bound`, `enumerate_trails`, `estimate_probability`, `key_recovery`, `hash_collision` |
-| `analysis` | Analysis type — must be one of: `differential`, `linear`, `differential_linear`, `rotational_xor`, `impossible_differential`, `integral` |
-| `parameters` | Cipher parameters (`number_of_rounds`, `block_bit_size`, `key_bit_size`, `state_bit_size`, …) |
-| `tags` | Free-form labels (e.g. `["smoke", "docker", "claasp"]`) |
-| `execution.runner` | `docker` or `synthetic` |
-| `execution.solver` | Solver name or `all_available` to sweep every installed solver |
-| `execution.timeout_seconds` | Wall-clock timeout for the entire Docker container |
-| `execution.solver_timeout_seconds` | Per-solver time limit passed into CLAASP (e.g. CP `timelimit`, or SIGALRM for SAT/MILP/SMT) |
-| `execution.kind` | Worker task — must be one of the values in `TAXONOMY["kind"]` in `taxonomy.py` |
-| `execution.solver_families` | Solver families to include (e.g. `["sat", "smt", "milp", "cp"]`) |
-| `execution.solver_source` | `external` or `internal` |
-| `execution.expected_status` | Expected result status (`sat`, `unsat`, `optimum`, …) |
+| Minimize active S-boxes | A checked truncated differential trail and a matching lower bound |
+| Minimize trail weight | A checked exact trail and a matching lower bound |
+| Decide a weight threshold | A checked witness within the limit or a solver infeasibility result |
 
-All controlled-vocabulary fields are validated on load against the lists in [`claasp_bench/taxonomy.py`](claasp_bench/taxonomy.py). `primitive` is validated against the `PRIMITIVES` list in the same file — extend it when adding benchmarks for new ciphers.
+The taxonomy also defines separate goals for bound proofs, verification, completion, endpoint impossibility, endpoint discovery, enumeration, and hull evaluation. The existing legacy workers support differential and linear trail search, optimization, and fixed-weight enumeration. A taxonomy entry alone does not enable an execution route.
 
-> **Note:** `model_family` (e.g. `SAT`, `MILP`, `CP_MiniZinc`, `hybrid`) is not stored in benchmark manifests — it is derived at runtime from the actual solver family used and written into each result record for display and filtering on the dashboard.
+Build time, solve wall time, observed workers, and model provenance are recorded separately. Witnesses are checked against the staged LP in integer arithmetic. Solver infeasibility and optimality statuses are recorded as solver conclusions. They do not imply that independent proof certificates were checked.
 
 ---
 
@@ -48,8 +35,8 @@ Every benchmark JSON file must follow this pattern:
 | Segment | Position | Description | Allowed values / format |
 |---|---|---|---|
 | `primitive` | 1 | Lowercase cipher slug | `speck`, `aes`, `ascon`, `present`, `gimli`, … |
-| `analysis` | 2 | Cryptanalytic model | `differential`, `linear`, `differential_linear`, `rotational_xor`, `impossible_differential`, `integral` |
-| `task` | 3 | What the benchmark does | `find_one`, `find_optimal`, `find_all_fixed_weight`, `enumerate`, `estimate`, `key_recovery`, `hash_collision` |
+| `analysis` | 2 | Cryptanalytic model | `differential`, `linear`, `differential_linear`, `rotational_xor`, `impossible_differential`, `integral`, `truncated_differential`, `division_property`, `boomerang` |
+| `task` | 3 | What the benchmark does | `find_one`, `find_optimal`, `minimize_activity`, `decide_threshold`, `find_all_fixed_weight`, `enumerate`, `estimate`, `key_recovery`, `hash_collision` |
 | `modifier` | 4 (optional, repeatable) | Expected outcome or execution mode | `unsat`, `multicores` |
 | `params` | 5 | Primitive instance: rounds + sizes/weight | `r{N}` always required, then any of `b{N}` (block bits), `k{N}` (key bits), `s{N}` (state bits), `w{N}` (fixed weight), all concatenated without separators |
 | `solver_scope` | 6 | Target solver family | `sat`, `milp`, `cp`, `smt`, `all_models` |
@@ -62,7 +49,9 @@ All segments are lowercase and separated by underscores. The params segment uses
 | Filename task | JSON `goal` |
 |---|---|
 | `find_one` | `find_one_trail` |
-| `find_optimal` | `prove_bound` |
+| `find_optimal` | `minimize_trail_weight` |
+| `minimize_activity` | `minimize_active_sboxes` |
+| `decide_threshold` | `decide_weight_threshold` |
 | `find_all_fixed_weight` | `enumerate_trails` (fixed weight) |
 | `enumerate` | `enumerate_trails` (generic) |
 | `estimate` | `estimate_probability` |
@@ -89,8 +78,9 @@ The naming convention is enforced by `python -m claasp_bench validate benchmarks
 
 Create a JSON file in the appropriate tier directory:
 
-- `benchmarks/smoke/` — runs on every push to `main` (keep fast, ≤ 5 min total)
-- `benchmarks/nightly/` — runs on the daily schedule (longer runs OK)
+- `benchmarks/smoke/` — legacy Docker smoke cases
+- `benchmarks/extended/` — legacy Docker extended cases
+- `benchmarks/pilot/` — native EPYC2 calibration cases
 - `benchmarks/fixtures/` — deterministic synthetic fixtures (no Docker, used for validation)
 
 ### Example: Speck differential find-one, all solver families
@@ -127,7 +117,7 @@ Create `benchmarks/smoke/speck_differential_find_one_r3b32k64_all_models.json`:
 }
 ```
 
-Then open a pull request. CI will validate the manifest, run fixture benchmarks, and generate the dashboard preview. Benchmarks are only re-run when manifests or the Docker image change.
+CI validates the manifest, runs fixture checks, and previews the dashboard. Timed v5 benchmarks are dispatched separately on EPYC2.
 
 ### Validation
 
@@ -168,37 +158,27 @@ python -m claasp_bench site results --output _site
 
 ---
 
-## Docker image
+## CLAASP v5 and EPYC2
 
-Benchmarks run inside the published CLAASP base image:
+[CLAASP_REVISION](CLAASP_REVISION) pins the CLAASP 5.0.0rc1 source used to export the staged EPYC2 models. The native runner checks the revision recorded in the staging plan and verifies model file checksums before solving. The older Docker worker calls legacy CLAASP APIs. Its smoke and extended manifests remain available for legacy runs.
 
+On EPYC2, use a sibling checkout of this harness and the prepared `suite-v1` directory. Add the staging tools and Python packages to `PYTHONPATH`. RC2 uses `python-sat==1.8.dev24` with Glucose 3.
+
+```sh
+export PYTHONPATH="$PWD:$PWD/../suite-v1:$PWD/../suite-v1/solvers/python:$PWD/../suite-v1/solvers/pilot-python"
+python3 -m claasp_bench.epyc2 benchmarks/pilot \
+  --root ../suite-v1 --output ../suite-v1/runs/pilot-v5 --dry-run
+python3 -m claasp_bench.epyc2 benchmarks/pilot \
+  --root ../suite-v1 --output ../suite-v1/runs/pilot-v5
 ```
-tiicrc/claasp-base:latest
-```
 
-This is the `claasp-base` target from CLAASP's `docker/Dockerfile`. It contains the solver and Sage environment; the CLAASP source tree is mounted at runtime. Override via the `CLAASP_DOCKER_IMAGE` repository variable or environment variable.
+To keep the full campaign running after disconnecting, start `scripts/run-epyc2-campaign.sh STAGED_ROOT OUTPUT_ROOT` in a detached terminal on EPYC2. It saves separate pilot and follow-up result sets.
 
-Set `CLAASP_SOURCE_DIR` if the CLAASP checkout is not at `./claasp` or `../claasp`.
-
----
+The pilot uses 10 cases, one physical core, and 300 seconds per solver. Completed runs are resumable from per-trial records. For the follow-up, `python3 -m claasp_bench.epyc2_followup` selects one conclusive case per task, analysis, and decision outcome, favoring cases completed by multiple solver families in 5–120 seconds. These are calibration follow-ups and should be reported separately from independent evaluation cases. The follow-up can request 1, 8, and 32 cores with three trials per configuration. Gurobi is capped at eight threads on EPYC2, and the RC2 configuration uses one core.
 
 ## Continuous benchmark site
 
-Every push validates manifests and runs the fixture suite. Pushes to `main`, scheduled runs, and manual dispatches also execute the Docker-backed smoke sweep. The nightly schedule additionally runs the `benchmarks/nightly/` suite.
-
-**Benchmark results are cached** by a hash of the benchmark manifests and the Docker image digest. If neither has changed since the last run, Docker benchmarks are skipped and the site is regenerated from cached results.
-
-The generated dashboard and results are always uploaded as the `claasp-benchmark-results` workflow artifact.
-
-If the repository is public, pushes to `main` also deploy the dashboard at:
-
-```
-https://peacker.github.io/claasp_solvers_benchmarks/
-```
-
-Pull requests and non-`main` branch pushes generate a preview artifact instead.
-
----
+GitHub Actions validates manifests, runs fixtures and unit tests, and generates the dashboard. It consumes reviewed result bundles placed in `published-results/`, checking the CLAASP revision and runner before rendering. Fixture records provide a preview before the first reviewed v5 bundle is published. EPYC2 runs independently of inbound GitHub access.
 
 ## Result schema
 

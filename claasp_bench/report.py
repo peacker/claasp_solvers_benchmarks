@@ -88,11 +88,11 @@ def markdown_report(results_dir: Path) -> str:
                     }
                 ),
                 status=record["status"],
-                cores=_fmt_value(execution.get("machine", {}).get("usable_cpu_count")),
+                cores=_fmt_value(execution.get("observed_threads")),
                 build=_fmt_seconds(record["timing"].get("build_time_seconds")),
                 solve=_fmt_seconds(record["timing"].get("solve_time_seconds")),
                 wall=_fmt_seconds(record["timing"].get("wall_time_seconds")),
-                memory=_fmt_memory(record["resources"].get("peak_memory_mb")),
+                memory=_fmt_memory(record.get("resources", {}).get("peak_memory_mb")),
                 model_size=_fmt_value(model),
                 claasp_output=_fmt_value(record.get("claasp_output", {})),
                 solver_output=_fmt_value(record.get("solver_output", {})),

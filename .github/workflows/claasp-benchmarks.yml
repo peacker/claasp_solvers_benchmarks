@@ -4,13 +4,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      run_extended:
-        description: "Run extended benchmarks"
-        type: boolean
-        default: false
-  schedule:
-    - cron: "17 2 1 * *"
 
 permissions:
   contents: read
@@ -24,17 +17,8 @@ concurrency:
 jobs:
   validate-report-site:
     runs-on: ubuntu-latest
-    env:
-      CLAASP_DOCKER_IMAGE: ${{ vars.CLAASP_DOCKER_IMAGE || 'tiicrc/claasp-base:latest' }}
-      CLAASP_SOURCE_DIR: claasp
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout CLAASP source
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref == 'refs/heads/main'
-        uses: actions/checkout@v4
-        with:
-          repository: Crypto-TII/claasp
-          path: claasp
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -45,56 +29,27 @@ jobs:
         run: python -m claasp_bench validate benchmarks
       - name: Run synthetic fixture benchmarks
         run: python -m claasp_bench run benchmarks/fixtures --output fixture-results --runner synthetic --fail-on-benchmark-error
-      - name: Seed report results from fixtures
-        if: github.event_name == 'pull_request' || (github.event_name != 'workflow_dispatch' && github.event_name != 'schedule' && github.ref != 'refs/heads/main')
-        run: python -c "import shutil; shutil.rmtree('results', ignore_errors=True); shutil.copytree('fixture-results', 'results')"
-      - name: Check Docker
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref == 'refs/heads/main'
-        run: docker version
-      - name: Pull CLAASP Docker image
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref == 'refs/heads/main'
+      - name: Test benchmark harness
+        run: python -m unittest discover -s tests
+      - name: Load approved EPYC2 results or preview fixtures
         run: |
-          docker pull "$CLAASP_DOCKER_IMAGE"
-          docker inspect "$CLAASP_DOCKER_IMAGE" --format='{{index .RepoDigests 0}}' > /tmp/image-digest.txt || echo "$CLAASP_DOCKER_IMAGE" > /tmp/image-digest.txt
-      - name: Compute benchmark cache key
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref == 'refs/heads/main'
-        id: bench-key
-        run: |
-          BENCH_HASH=$(find benchmarks -name '*.json' | sort | xargs sha256sum | sha256sum | cut -d' ' -f1)
-          IMAGE_REF=$(cat /tmp/image-digest.txt | tr -d '\n' | tr '/:@' '---')
-          echo "smoke-key=bench-smoke-${BENCH_HASH}-${IMAGE_REF}" >> "$GITHUB_OUTPUT"
-      - name: Restore smoke benchmark results cache
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref == 'refs/heads/main'
-        id: bench-cache
-        uses: actions/cache@v4
-        with:
-          path: results
-          key: ${{ steps.bench-key.outputs.smoke-key }}
-      - name: Run CLAASP available-solver sweep (smoke)
-        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref == 'refs/heads/main') && steps.bench-cache.outputs.cache-hit != 'true'
-        run: python -m claasp_bench run benchmarks/smoke --output results --runner docker
-      - name: Restore extended benchmark results cache
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref == 'refs/heads/main'
-        uses: actions/cache/restore@v4
-        with:
-          path: extended-results
-          key: bench-extended-never-match
-          restore-keys: bench-extended-
-      - name: Run CLAASP extended benchmarks
-        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_extended)
-        run: python -m claasp_bench run benchmarks/extended --output extended-results --runner docker
-      - name: Save extended benchmark results cache
-        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_extended)
-        uses: actions/cache/save@v4
-        with:
-          path: extended-results
-          key: bench-extended-${{ github.run_id }}
-      - name: Merge extended results into results
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.ref == 'refs/heads/main'
-        run: |
-          if [ -f extended-results/results.jsonl ]; then
-            cat extended-results/results.jsonl >> results/results.jsonl
-          fi
+          python - <<'PYTHON'
+          from pathlib import Path
+          import shutil
+
+          from claasp_bench.results import append_jsonl, load_result_records
+
+          pin = Path("CLAASP_REVISION").read_text().strip()
+          published = Path("published-results")
+          records = load_result_records(published)
+          for record in records:
+              if record["claasp"]["revision"] != pin or record["execution"]["runner"] != "epyc2":
+                  raise ValueError("Published results must use the pinned CLAASP revision and EPYC2")
+          if records:
+              append_jsonl(Path("results/results.jsonl"), records)
+          else:
+              shutil.copytree("fixture-results", "results")
+          PYTHON
       - name: Generate Markdown report
         run: python -m claasp_bench report results --output results/report.md
       - name: Generate static site

@@ -12,10 +12,12 @@ from .schema import Benchmark, SchemaError, benchmark_from_dict
 _ANALYSES = "|".join([
     "differential", "linear", "differential_linear",
     "rotational_xor", "impossible_differential", "integral",
+    "truncated_differential", "division_property", "boomerang",
 ])
 _TASKS = "|".join([
     "find_one", "find_optimal", "find_all_fixed_weight",
     "enumerate", "estimate", "key_recovery", "hash_collision",
+    "minimize_activity", "decide_threshold",
 ])
 _MODIFIERS = "|".join(["unsat", "multicores"])
 _SOLVER_SCOPES = "|".join(["sat", "milp", "cp", "smt", "all_models"])

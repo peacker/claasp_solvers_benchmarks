@@ -18,7 +18,7 @@
     "solver_timeout_seconds": 30,
     "timeout_seconds": 300
   },
-  "goal": "prove_bound",
+  "goal": "minimize_trail_weight",
   "id": "smoke_aes_xor_differential_find_optimal_all_models",
   "parameters": {
     "block_bit_size": 128,

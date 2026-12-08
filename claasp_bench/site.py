@@ -440,6 +440,11 @@ const dimensions = [
   ["tier", "Tier", record => record.tier],
   ["primitive", "Primitive", record => record.primitive],
   ["primitive_family", "Primitive Family", record => record.primitive_family],
+  ["goal", "Task", record => record.goal],
+  ["construction", "Construction", record => record.parameters?.construction],
+  ["endpoints", "Endpoints", record => record.parameters?.endpoints],
+  ["host", "Host", record => record.execution.host || record.execution.machine?.node],
+  ["revision", "CLAASP Revision", record => record.claasp?.revision],
   ["analysis", "Analysis", record => record.analysis],
   ["claasp_method", "CLAASP Method", record => claaspMethod(record)],
   ["model_family", "Model", record => record.model_family],
@@ -485,8 +490,8 @@ const summaryColumnDescriptions = {
   solvers: "Solvers represented in this summary group.",
   statuses: "Status counts for this summary group.",
   total_wall: "Sum of wall-clock time for all runs in this summary group.",
-  best_wall: "Fastest wall-clock time in this summary group.",
-  median_wall: "Median wall-clock time in this summary group.",
+  best_wall: "Fastest conclusive wall-clock time in this summary group.",
+  median_wall: "Median wall-clock time of conclusive runs in this summary group.",
 };
 const summaryColumns = [
   ["instance", "Instance", item => item.key, item => item.key],
@@ -504,7 +509,11 @@ const runColumns = [
   ["cipher_parameters", "Cipher Parameters", record => cipherParameters(record)],
   ["architecture", "Architecture", record => architecture(record)],
   ["claasp_method", "CLAASP Method", record => claaspMethod(record)],
-  ["goal", "Goal", record => record.goal],
+  ["goal", "Task", record => record.goal],
+  ["revision", "CLAASP Revision", record => record.claasp?.revision],
+  ["objective", "Objective", record => record.verification?.witness?.objective],
+  ["bound", "Lower Bound", record => record.verification?.lower_bound],
+  ["proof", "Proof Time", record => fmtSeconds(record.timing.proof_time_seconds)],
   ["analysis", "Analysis", record => record.analysis],
   ["model", "Model", record => record.model_family],
   ["solver", "Solver", record => record.execution.solver],
@@ -621,6 +630,7 @@ function architecture(record) {
   const machine = record.execution.machine || {};
   const cpu = machine.cpu_model || machine.processor || machine.machine;
   const cores = machine.usable_cpu_count || machine.cpu_count;
+  if (record.execution.host) return record.execution.host;
   return `${fmtValue(cpu)}; cores=${fmtValue(cores)}; ${fmtValue(machine.platform || machine.machine)}`;
 }
 
@@ -738,7 +748,12 @@ function instanceKey(record) {
     record.primitive,
     cipherParameters(record),
     claaspMethod(record),
-    record.analysis
+    record.goal,
+    record.analysis,
+    record.claasp?.revision,
+    record.execution.runner,
+    record.execution.host,
+    record.execution.num_threads
   ].join(" | ");
 }
 
@@ -922,8 +937,10 @@ function buildSummaryData(records) {
     const statuses = items.reduce((counts, r) => { counts[r.status] = (counts[r.status] || 0) + 1; return counts; }, {});
     const solvers = [...new Set(items.map(r => r.execution.solver).filter(Boolean))].sort();
     const total = durations.length ? durations.reduce((s, v) => s + v, 0) : null;
-    const best = durations.length ? Math.min(...durations) : null;
-    const med = median(durations);
+    const completed = items.filter(r => ["sat", "unsat", "optimum"].includes(r.status))
+      .map(r => r.timing.wall_time_seconds).filter(v => typeof v === "number");
+    const best = completed.length ? Math.min(...completed) : null;
+    const med = median(completed);
     return {
       key,
       runs: items.length,

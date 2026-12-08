@@ -1,0 +1,284 @@
+"""Run pinned, staged CLAASP models with the native EPYC2 solver tools."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+
+VERSIONS = {
+    "innovium": "79dbb08", "gurobi": "11.0.0", "scip": "9.2.3",
+    "kissat": "4.0.4", "chuffed": "0.13.2", "z3": "4.15.4",
+    "cp-sat": "9.14.6206", "rc2": "PySAT 1.8.dev24 / Glucose 3",
+}
+FAMILIES = {
+    "innovium": "milp", "gurobi": "milp", "scip": "milp", "kissat": "sat",
+    "chuffed": "cp", "z3": "smt", "cp-sat": "cp", "rc2": "maxsat",
+}
+STATUS = {
+    "optimal": "optimum", "feasible": "sat", "infeasible": "unsat",
+    "time_limit": "timeout", "timelimit": "timeout", "unknown": "unknown",
+}
+
+
+def read_lp(path):
+    from pyscipopt import Model
+
+    model = Model()
+    model.hideOutput()
+    model.readProblem(str(path))
+    return model
+
+
+def prepare_threshold(source, target, limit, render):
+    target.mkdir(exist_ok=True)
+    weights = json.loads((source / "objective.json").read_text())["variables"]
+    lp = (source / "model.lp").read_text()
+    _, constraints = lp.split("\nSubject To\n", 1)
+    expression = " + ".join(weights)
+    (target / "model.lp").write_text(
+        f"Minimize\n objective: 0 {weights[0]}\nSubject To\n pilot_limit: "
+        f"{expression} <= {limit}\n{constraints}"
+    )
+    for suffix in ("cnf", "mzn", "smt2"):
+        render(source / f"model.{suffix}", target / f"model.{suffix}", limit)
+
+
+def solve_rc2(source):
+    from pysat.examples.rc2 import RC2
+    from pysat.formula import CNF, WCNF
+
+    formula = WCNF()
+    formula.extend(CNF(from_file=str(source / "model.cnf")).clauses)
+    weights = json.loads((source / "objective.json").read_text())["dimacs_ids"]
+    formula.extend([[-bit] for bit in weights], weights=[1] * len(weights))
+    with RC2(formula, solver="g3") as solver:
+        model = solver.compute()
+        print(json.dumps({"model": model, "cost": solver.cost}))
+
+
+def rc2_trial(source, folder, model, seconds, cpu):
+    import run_remaining
+    from native_smoke import TIME
+
+    command = ["taskset", "-c", str(cpu), "/usr/bin/time", "-o",
+               str(folder / "resource.txt"), "-f", TIME, sys.executable,
+               "-m", "claasp_bench.epyc2", "--rc2-worker", str(source)]
+    start = time.monotonic()
+    with (folder / "solver.log").open("w") as log:
+        proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            proc.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            return {"status": "time_limit", "wall_seconds": time.monotonic() - start,
+                    "workers_observed": 1, "command": command}
+    wall = time.monotonic() - start
+    if proc.returncode:
+        raise RuntimeError(f"RC2 failed, see {folder / 'solver.log'}")
+    answer = json.loads((folder / "solver.log").read_text())
+    if answer["model"] is None:
+        return {"status": "infeasible", "wall_seconds": wall, "command": command, "workers_observed": 1}
+    names = run_remaining.MZN_BOOL.findall((source / "model.mzn").read_text())
+    if not names:
+        names = run_remaining.MZN_INT.findall((source / "model.mzn").read_text())
+    if len(names) != model.getNVars():
+        raise ValueError("DIMACS column mapping does not match the original model")
+    values = {names[abs(lit) - 1]: int(lit > 0) for lit in answer["model"] if abs(lit) <= len(names)}
+    witness = run_remaining.checked(model, folder, values)
+    if not witness["valid"] or witness["objective"] != answer["cost"]:
+        raise ValueError("RC2 objective or witness failed source-model verification")
+    return {"status": "optimal", "witness": witness, "wall_seconds": wall,
+            "final_lower_bound": answer["cost"], "workers_observed": 1, "command": command}
+
+
+def trial(benchmark, engine, root, output, revision, repeat):
+    import run_remaining
+    from native_smoke import witness as check_lp_witness
+
+    execution = benchmark.execution
+    cores = execution.num_threads
+    task = execution.task
+    name = f"{engine}-{cores:02d}c-r{repeat}"
+    folder = output / benchmark.id / name
+    record_file = folder / "result.json"
+    if record_file.exists():
+        previous = json.loads(record_file.read_text())
+        if previous["status"] != "error":
+            return previous
+    if folder.exists():
+        folder.rename(folder.with_name(f"{name}.previous-{time.time_ns()}"))
+    folder.mkdir(parents=True)
+    source = root / "claasp" / task["source_case"]
+    staged_lp = source / "model.lp"
+    original = read_lp(staged_lp)
+    feasibility = benchmark.goal == "decide_weight_threshold"
+    limit = task.get("weight_limit")
+    generated = feasibility and (source / "objective.json").exists()
+    inputs = folder / "inputs" if generated else source
+    preparation_start = time.monotonic()
+    if generated:
+        prepare_threshold(source, inputs, limit, run_remaining.render)
+    elif feasibility and int(source.name.rsplit("-w", 1)[-1]) != limit:
+        raise ValueError("staged threshold differs from the manifest")
+    model = read_lp(inputs / "model.lp") if generated else original
+    setup_seconds = time.monotonic() - preparation_start
+    seconds = execution.timeout_seconds
+    seed = (execution.seed or 1) + repeat - 1
+    if engine in {"z3", "chuffed", "kissat"}:
+        seed = (execution.seed or 1) + 32 * (repeat - 1)
+    outer_start = time.monotonic()
+    try:
+        if engine == "rc2":
+            run = rc2_trial(source, folder, original, seconds, 0)
+        else:
+            run = run_remaining.discrete(engine, folder, cores, seed, seconds, model, inputs, feasibility)
+        witness = run.get("witness")
+        if generated and witness:
+            path = folder / engine / "result.sol"
+            if not path.is_file():
+                path = folder / "checked.sol"
+            witness = check_lp_witness(original, path)
+            if not witness or not witness["valid"] or witness["objective"] > limit:
+                raise ValueError("threshold witness failed source-model verification")
+            run["witness"] = witness
+        if feasibility and witness and witness["valid"]:
+            run["status"] = "feasible"
+    except (AssertionError, OSError, ValueError, RuntimeError, KeyError, StopIteration,
+            subprocess.TimeoutExpired) as exc:
+        run = {"status": "runner_error", "error": f"{type(exc).__name__}: {exc}"}
+    outer_seconds = time.monotonic() - outer_start
+    actual = run.get("workers_observed")
+    if engine == "gurobi":
+        log = folder / engine / "stdout.log"
+        if log.exists():
+            match = re.search(r"Thread count was (\d+)", log.read_text(errors="replace"))
+            if match:
+                actual = int(match[1])
+    status = STATUS.get(run["status"], "error")
+    if status in {"sat", "optimum"} and not (run.get("witness") or {}).get("valid"):
+        status = "error"
+    expected = execution.expected_status
+    if expected and status in {"sat", "unsat", "optimum"} and status != expected:
+        status = "error"
+        run["error"] = f"Expected {expected}, got {run['status']}"
+    suffix = {"kissat": "cnf", "rc2": "cnf", "z3": "smt2", "chuffed": "mzn", "cp-sat": "mzn"}.get(engine, "lp")
+    first = run.get("first_incumbent_observed_wall_seconds")
+    if feasibility and status == "sat" and first is None:
+        first = run.get("wall_seconds")
+    proof_time = run.get("wall_seconds") if status in {"optimum", "unsat"} else None
+    result = {
+        "schema_version": 1, "benchmark_id": benchmark.id, "tier": benchmark.tier,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "primitive": benchmark.primitive, "primitive_family": benchmark.primitive_family,
+        "analysis": benchmark.analysis, "goal": benchmark.goal, "model_family": FAMILIES[engine].upper(),
+        "parameters": benchmark.parameters, "status": status,
+        "execution": {"runner": "epyc2", "host": socket.gethostname(), "solver": engine,
+                      "seed": seed, "repeat": repeat, "num_threads": cores,
+                      "observed_threads": actual, "timeout_seconds": seconds,
+                      "affinity": list(range(cores))},
+        "claasp": {"version": "5.0.0rc1", "revision": revision},
+        "cipher": {"parameters": benchmark.parameters},
+        "resources": {"peak_memory_mb": None},
+        "solver_output": {"solver_version": VERSIONS[engine]},
+        "error": run.get("error"),
+        "solver": {"name": engine, "version": VERSIONS[engine]},
+        "timing": {"wall_time_seconds": run.get("wall_seconds"),
+                   "solve_time_seconds": run.get("solver_seconds"),
+                   "build_time_seconds": setup_seconds, "outer_wall_seconds": outer_seconds,
+                   "time_to_first_solution_seconds": first, "proof_time_seconds": proof_time},
+        "provenance": {"source_case": task["source_case"], "source_lp_sha256": sha256(staged_lp.read_bytes()).hexdigest(),
+                       "input_sha256": sha256((inputs / f"model.{suffix}").read_bytes()).hexdigest()},
+        "verification": {"witness": run.get("witness"), "lower_bound": run.get("final_lower_bound"),
+                         "solver_status": run["status"], "error": run.get("error")},
+    }
+    temp = record_file.with_suffix(".tmp")
+    temp.write_text(json.dumps(result, indent=2) + "\n")
+    temp.replace(record_file)
+    return result
+
+
+def refresh_records(records, output, summarize, write_json):
+    with (output / "results.tmp").open("w") as handle:
+        for record in records:
+            handle.write(json.dumps(record, allow_nan=False) + "\n")
+    (output / "results.tmp").replace(output / "results.jsonl")
+    write_json(output / "summary.json", summarize(records))
+
+
+def main():
+    from .loader import load_benchmarks
+    from .results import summarize, write_json
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifests", type=Path, nargs="?")
+    parser.add_argument("--root", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--revision-file", type=Path, default=Path("CLAASP_REVISION"))
+    parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--rc2-worker", type=Path, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.rc2_worker:
+        solve_rc2(args.rc2_worker)
+        return
+    if not (args.manifests and args.root and args.output and args.repeat > 0):
+        parser.error("specify manifests, --root, --output, and a positive --repeat")
+    root = args.root.resolve()
+    output = args.output.resolve()
+    revision = args.revision_file.read_text().strip()
+    prior = json.loads((root / "run-plan.json").read_text())["sources"]["claasp_v5_commit"]
+    if not revision.startswith(prior):
+        parser.error("staged CLAASP revision differs from the harness pin")
+    cases = sorted(load_benchmarks(args.manifests), key=lambda case: case.id)
+    if not cases or len({case.id for case in cases}) != len(cases):
+        parser.error("expected a nonempty manifest set with unique IDs")
+    checksums = {}
+    for line in (root / "MODEL-SHA256SUMS").read_text().splitlines():
+        checksum, name = line.split(maxsplit=1)
+        checksums[name] = checksum
+    validated = set()
+    for case in cases:
+        ex = case.execution
+        source = (root / "claasp" / ex.task["source_case"]).resolve(strict=True)
+        if (ex.runner != "epyc2" or ex.num_threads not in {1, 8, 32} or
+                not source.is_relative_to(root / "claasp") or
+                not set(ex.task["engines"]) <= VERSIONS.keys() or
+                not set(range(ex.num_threads)) <= os.sched_getaffinity(0)):
+            parser.error(f"invalid EPYC2 settings for {case.id}")
+        if ex.num_threads > 8 and "gurobi" in ex.task["engines"]:
+            parser.error("EPYC2's Gurobi license caps optimization at eight threads")
+        if ex.num_threads != 1 and "rc2" in ex.task["engines"]:
+            parser.error("the RC2 configuration is single-threaded")
+        if source not in validated:
+            for path in sorted(source.glob("model.*")) + sorted(source.glob("objective.json")):
+                if checksums.get(str(path.relative_to(root))) != sha256(path.read_bytes()).hexdigest():
+                    parser.error(f"staged checksum mismatch for {path}")
+            validated.add(source)
+        print(f"{case.id}: {', '.join(ex.task['engines'])}", flush=True)
+    if args.dry_run:
+        return
+    output.mkdir(parents=True, exist_ok=True)
+    records = []
+    for case in cases:
+        for repeat in range(1, args.repeat + 1):
+            for engine in case.execution.task["engines"]:
+                record = trial(case, engine, root, output, revision, repeat)
+                records.append(record)
+                refresh_records(records, output, summarize, write_json)
+                print(case.id, engine, record["status"], record["timing"]["wall_time_seconds"], flush=True)
+
+
+if __name__ == "__main__":
+    main()
