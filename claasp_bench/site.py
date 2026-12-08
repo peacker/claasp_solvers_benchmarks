@@ -442,6 +442,7 @@ const dimensions = [
   ["primitive_family", "Primitive Family", record => record.primitive_family],
   ["goal", "Task", record => record.goal],
   ["construction", "Construction", record => record.parameters?.construction],
+  ["operations", "Nonlinear Operations", record => (record.parameters?.nonlinear_operations || []).join(", ")],
   ["endpoints", "Endpoints", record => record.parameters?.endpoints],
   ["host", "Host", record => record.execution.host || record.execution.machine?.node],
   ["revision", "CLAASP Revision", record => record.claasp?.revision],
@@ -511,7 +512,10 @@ const runColumns = [
   ["claasp_method", "CLAASP Method", record => claaspMethod(record)],
   ["goal", "Task", record => record.goal],
   ["revision", "CLAASP Revision", record => record.claasp?.revision],
-  ["objective", "Objective", record => record.verification?.witness?.objective],
+  ["objective", "Objective", record => {
+    if (record.goal === "decide_weight_threshold" && record.analysis === "linear") return null;
+    return record.verification?.witness?.objective;
+  }],
   ["bound", "Lower Bound", record => record.verification?.lower_bound],
   ["proof", "Proof Time", record => fmtSeconds(record.timing.proof_time_seconds)],
   ["analysis", "Analysis", record => record.analysis],

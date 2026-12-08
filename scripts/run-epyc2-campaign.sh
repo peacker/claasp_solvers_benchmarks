@@ -14,10 +14,14 @@ export PYTHONPATH="$harness:$staged:$staged/solvers/python:$staged/solvers/pilot
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 python3 -m claasp_bench.epyc2 benchmarks/pilot --root "$staged" --output "$destination/pilot"
+python3 -m claasp_bench report "$destination/pilot/results.jsonl" --output "$destination/pilot-report.md"
+python3 -m claasp_bench site "$destination/pilot/results.jsonl" --output "$destination/pilot-dashboard"
 printf '%s\n' "$(date -Is)" > "$destination/PILOT_FINISHED"
 
 python3 -m claasp_bench.epyc2_followup benchmarks/pilot \
     "$destination/pilot/results.jsonl" "$destination/followup-manifests"
 python3 -m claasp_bench.epyc2 "$destination/followup-manifests" --root "$staged" \
     --output "$destination/followup" --repeat 3
+python3 -m claasp_bench report "$destination/followup/results.jsonl" --output "$destination/followup-report.md"
+python3 -m claasp_bench site "$destination/followup/results.jsonl" --output "$destination/followup-dashboard"
 printf '%s\n' "$(date -Is)" > "$destination/FOLLOWUP_FINISHED"

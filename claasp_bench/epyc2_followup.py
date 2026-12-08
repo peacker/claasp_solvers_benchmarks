@@ -35,6 +35,7 @@ def main():
         by_case[record["benchmark_id"]].append(record)
 
     selected = {}
+    hard_controls = {}
     for path in iter_manifest_paths(args.manifests):
         case = json.loads(path.read_text())
         rows = by_case[case["id"]]
@@ -49,11 +50,19 @@ def main():
             if len(objectives) > 1 or answers == {"optimum", "unsat"}:
                 parser.error(f"conflicting optimization answers for {case['id']}")
         if not answers:
+            if all(row["status"] == "timeout" for row in rows):
+                key = (case["goal"], case["analysis"])
+                order = (*rank(rows), case["id"])
+                hard_controls.setdefault(key, (order, case, path))
             continue
         key = (case["goal"], case["analysis"], tuple(sorted(answers)) if case["goal"] == "decide_weight_threshold" else ())
         order = (*rank(rows), case["id"])
         if key not in selected or order < selected[key][0]:
             selected[key] = (order, case, path)
+
+    for key, control in hard_controls.items():
+        if not any(group[:2] == key for group in selected):
+            selected[(*key, ("timeout",))] = control
 
     args.output.mkdir(parents=True, exist_ok=True)
     for order, case, path in sorted(selected.values()):
