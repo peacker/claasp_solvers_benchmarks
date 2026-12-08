@@ -1,0 +1,35 @@
+{
+  "id": "maxsat_overnight_04_midori-16",
+  "tier": "maxsat_overnight",
+  "primitive": "Midori",
+  "primitive_family": "word_based_SPN",
+  "goal": "minimize_active_sboxes",
+  "analysis": "truncated_differential",
+  "parameters": {
+    "number_of_rounds": 16,
+    "construction": "SPN",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "key_difference": "zero"
+  },
+  "execution": {
+    "runner": "epyc2",
+    "solver": "explicit",
+    "kind": "staged_model",
+    "timeout_seconds": 300,
+    "num_threads": 1,
+    "seed": 1,
+    "source_case": "midori-16",
+    "engines": [
+      "uwrmaxsat",
+      "wmaxcdcl",
+      "cashwmaxsat",
+      "open-wbo",
+      "rc2",
+      "innovium"
+    ]
+  }
+}

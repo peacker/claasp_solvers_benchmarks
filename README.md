@@ -232,3 +232,19 @@ v3.2.0 runs and the pinned EPYC2 runs. The archived export records the version
 and has no source commit, so its revision is shown as **Not recorded**.
 The **CLAASP Revision** checkbox under **Columns** only shows or hides the
 revision column. Use the filters above the tabs to select results.
+
+### Overnight one-core comparison
+
+The `benchmarks/maxsat-primary/` manifests cover SPECK-05, SPECK-07, and
+CRAFT-12. The `benchmarks/maxsat-overnight/` manifests extend the comparison
+to ten more case and round-count combinations. Each runs four external
+MaxSAT solvers, RC2, and Innovium on the same physical CPU with a 300-second
+cap. The comparison uses a different socket from the multicore follow-up
+and leaves Gurobi's single-use license available to that campaign.
+
+With all models staged and a native smoke launcher that supports
+`cpu_start`, run `scripts/run-maxsat-overnight.sh STAGED_ROOT OUTPUT_ROOT CPU`
+in a detached EPYC2 terminal. It completes a first pass before attempting
+repeats and reserves a full 300-second budget before each new trial. The
+dashboard's **Source Case** filter finds results for the same staged model
+across the original pilot, follow-up, and one-core MaxSAT comparison.
