@@ -17,8 +17,16 @@ flock -n 9
 test -e "$batch/runs/campaign.lock"
 printf 'Waiting for the current campaign lock at %s\n' "$(date -u -Is)"
 exec 8<"$batch/runs/campaign.lock"
-flock 8
-printf 'Current campaign lock released at %s\n' "$(date -u -Is)"
+while true; do
+    flock 8
+    if test -s "$batch/runs/results.jsonl" && test "$(wc -l < "$batch/runs/results.jsonl")" -eq 270; then
+        break
+    fi
+    flock -u 8
+    printf 'Waiting for all 270 current trials at %s\n' "$(date -u -Is)"
+    sleep 60
+done
+printf 'Current campaign completed at %s\n' "$(date -u -Is)"
 
 export PYTHONPATH="$repo:$batch/src:$suite:$suite/solvers/python:$suite/solvers/pilot-python"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1

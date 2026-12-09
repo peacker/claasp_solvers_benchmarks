@@ -196,6 +196,7 @@ def report(records, output):
         pairs[(row["benchmark_id"], row["execution"]["seed"])][row["execution"]["solver_configuration"]] = row
     names = {config.name for config in CONFIGURATIONS}
     groups = defaultdict(list)
+    cases = defaultdict(list)
     conflicts = []
     for key, rows in pairs.items():
         if rows.keys() != names:
@@ -207,6 +208,7 @@ def report(records, output):
         }) > 1:
             conflicts.append(key)
             continue
+        cases[reference["benchmark_id"]].append(rows)
         groups["All screened settings"].append(rows)
         groups[f'{reference["goal"]} / {reference["analysis"]}'].append(rows)
         groups[f'{reference["goal"]} / {reference["analysis"]} / {reference["primitive_family"]}'].append(rows)
@@ -232,6 +234,23 @@ def report(records, output):
                   "|---|---:|---:|---:|---:|---:|"]
         for completed, par2, name, wins, losses, errors in sorted(by_configuration):
             lines.append(f"| {name} | {-completed} | {par2:.3f} | {wins} | {losses} | {errors} |")
+        lines.append("")
+    if cases:
+        lines += ["## Best configuration by case setting", "",
+                  "| Source case | Analysis | Goal | Cores | Cap (s) | Seeds | Best configurations |",
+                  "|---|---|---|---:|---:|---:|---|"]
+        for items in cases.values():
+            reference = items[0]["default"]
+            ranked = {
+                name: (-sum(item[name]["status"] in {"optimum", "sat", "unsat"} for item in items),
+                       mean(score(item[name]) for item in items)) for name in names
+            }
+            best = min(ranked.values())
+            options = ", ".join(sorted(name for name, value in ranked.items() if value == best))
+            run = reference["execution"]
+            source = reference["provenance"]["source_case"]
+            lines.append(f'| {source} | {reference["analysis"]} | {reference["goal"]} | '
+                         f'{run["num_threads"]} | {run["timeout_seconds"]} | {len(items)} | {options} |')
         lines.append("")
     if conflicts:
         lines += ["## Conflicting results", "", *[f"- {case}, seed {seed}" for case, seed in conflicts]]
