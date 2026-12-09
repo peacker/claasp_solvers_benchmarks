@@ -251,16 +251,28 @@ across the original pilot, follow-up, and one-core MaxSAT comparison.
 
 ## Comparing results on the dashboard
 
-Use **Dashboard** to group by task and then by analysis, primitive family,
-primitive size, requested core budget, CPU architecture, or solver model.
-The dashboard shows how often each solver reaches a conclusive answer.
-A matched case also requires a common benchmark instance, CLAASP revision,
-execution protocol, hardware and core budget, time limit, and recorded trial
-set. The solver completing the most matched trials wins that case, with
-median conclusive wall time breaking ties. Solver errors remain visible in
-completion totals. A solver group with an error is excluded from that
-case's win calculation. Different campaigns remain visible as separate
-dashboard groups.
+The **Dashboard** starts with minimum-weight trail optimization. In **Case**,
+each solver has a row of trial timings for the selected instance and execution
+settings. Dots mark verified optimum proofs, squares mark timeouts at the
+budget, and a tick marks a finite trial median. Select a mark to see its
+status, time, and any recorded verified objective or lower bound.
+
+**Across cases** plots the weighted share of cases where each solver proved
+the optimum within a given factor of the fastest matched solver. Coverage
+is the share proved within the recorded budgets. It determines the displayed
+leader, with the share within 2× and then the fastest share breaking ties.
+The comparison requires the same case, CLAASP revision, execution settings,
+time cap, and repeat IDs for every selected solver and version. Panels with
+errors, unverified optimums, or conflicting verified objectives are excluded.
+Each case uses the trial median, with timeouts treated as infinite. Cases
+that time out for every solver stay in the denominator. The profile gives
+equal weight to primitive families, then to primitives within each family,
+instances within each primitive, and settings within each instance.
+
+The scope defaults to the two comparable MaxSAT and Innovium campaigns.
+Use the campaign selector and shared filters to change the comparison panel.
+The chart legend only hides or shows plotted lines. Archived lowest-weight
+runs with SAT status remain available in **Full Database**.
 
 **Full Database** has Default, Timing, and Provenance column presets.
 Revision and version are filters above all three tabs. The checkbox in

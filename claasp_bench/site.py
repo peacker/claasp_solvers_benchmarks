@@ -46,13 +46,14 @@ HTML = """<!doctype html>
       </details>
     </section>
     <section id="dashboard-panel" class="tab-panel active">
-      <div class="dashboard-controls">
-        <label>Group by <select id="dashboard-group"></select></label>
-        <label>Then by <select id="dashboard-subgroup"></select></label>
-        <label class="inline-option"><input type="checkbox" id="dashboard-all"> Show all solvers</label>
+      <h2>Minimum-weight optimization</h2>
+      <div class="profile-views" role="group" aria-label="Comparison view">
+        <button id="profile-case-tab" type="button" aria-pressed="true">Case</button>
+        <button id="profile-across-tab" type="button" aria-pressed="false">Across cases</button>
       </div>
-      <p class="dashboard-explanation">For comparable cases, completion rate comes first and median time breaks ties. The table shows wins and the number of cases each solver contested. Status and duration filters apply to the other tabs.</p>
-      <div id="dashboard-groups"></div>
+      <p class="dashboard-explanation">Time to prove the minimum weight. Use the filters above to select the comparison panel. Status and duration filters apply to the other tabs.</p>
+      <div id="profile-controls"></div>
+      <div id="profile-content" aria-live="polite"></div>
     </section>
     <section id="summary-panel" class="tab-panel">
       <section class="summary">
@@ -115,6 +116,7 @@ HTML = """<!doctype html>
     </section>
   </main>
   <textarea id="cell-tooltip" readonly aria-hidden="true"></textarea>
+  <script src="performance.js?v=__ASSET_VERSION__"></script>
   <script src="app.js?v=__ASSET_VERSION__"></script>
 </body>
 </html>
@@ -327,17 +329,38 @@ th, td {
 #runs-table.fit th, #summary-table.fit th { white-space: normal; }
 #summary-table.fit col:first-child { width: 32%; }
 .tabs, .col-ctrl-btns { flex-wrap: wrap; }
-.dashboard-controls { display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
-.dashboard-controls label { min-width: 145px; }
-.inline-option { display: flex; align-items: center; min-height: 36px; }
-.dashboard-explanation { color: #57606f; font-size: 13px; max-width: 74ch; }
-.dashboard-group { margin: 14px 0; background: #fff; border: 1px solid #dfe4ea; border-radius: 8px; padding: 10px 14px; }
-.dashboard-group summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-.dashboard-group summary span { font-weight: 400; color: #57606f; }
-.dashboard-group table { width: 100%; margin-top: 8px; }
-.dashboard-group th { white-space: normal; cursor: default; }
-.dashboard-group th, .dashboard-group td { overflow-wrap: anywhere; }
-.dashboard-group td:first-child { font-weight: 600; }
+#dashboard-panel h2 { margin: 0 0 10px; }
+.profile-views { display: flex; gap: 8px; margin: 10px 0; }
+.profile-views [aria-pressed="true"] { background: #17202a; border-color: #17202a; color: white; }
+.dashboard-explanation, .profile-detail, .profile-note { color: #57606f; font-size: 13px; }
+.dashboard-explanation { max-width: 80ch; }
+#profile-controls { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+#profile-controls label { width: min(100%, 34rem); }
+.profile-plot { background: white; border: 1px solid #dfe4ea; border-radius: 8px; padding: 12px; }
+.profile-note { margin: 10px 0; }
+.case-series { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); align-items: center; gap: 8px; padding-block: 4px; }
+.case-series + .case-series { border-top: 1px solid #edf0f2; }
+.case-title { overflow-wrap: anywhere; min-width: 0; padding-block: 3px; font-size: 13px; }
+.case-title small { display: block; font-size: 12px; color: #57606f; }
+.case-track { position: relative; margin-inline: 10px; height: 44px; }
+.case-axis { height: 30px; border-bottom: 1px solid #dfe4ea; }
+.case-tick { position: absolute; transform: translateX(-50%); font-size: 11px; white-space: nowrap; }
+.case-tick:first-child { transform: none; }
+.case-tick:last-child { transform: translateX(-100%); }
+.case-mark { position: absolute; width: 16px; min-height: 16px; height: 16px; padding: 0; border-radius: 50%; transform: translate(-50%, -50%); background: #126b83; border: 2px solid white; color: transparent; }
+.case-mark[data-kind="timeout"] { background: #ae4800; border-radius: 2px; }
+.case-mark:focus-visible { z-index: 2; outline: 2px solid #17202a; }
+.case-median { position: absolute; top: 3px; bottom: 3px; border-left: 2px solid #17202a; pointer-events: none; }
+.profile-detail { min-height: 1.4em; overflow-wrap: anywhere; }
+.profile-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.profile-legend label { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; font-weight: 500; }
+.profile-key { width: 18px; border-top: 3px solid var(--series-color); }
+.profile-chart { display: block; width: 100%; height: auto; }
+.profile-chart text { font-family: inherit; fill: #495667; }
+@media (max-width: 600px) {
+  .case-series { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .case-axis-label { display: none; }
+}
 table.compact td {
   white-space: nowrap;
   max-width: 0;
@@ -490,6 +513,7 @@ const dimensions = [
   ["claasp_method", "CLAASP Method", record => claaspMethod(record)],
   ["model_family", "Model", record => record.model_family],
   ["solver", "Solver", record => record.execution.solver],
+  ["solver_version", "Solver Version", performanceVersion],
   ["cores", "Core Budget", record => String(coreBudget(record) ?? "Not recorded")],
   ["duration", "Duration", record => durationBucket(record.timing.wall_time_seconds)],
   ["status", "Status", record => record.status],
@@ -839,25 +863,6 @@ function filteredResults(forDashboard = false) {
   );
 }
 
-const dashboardDimensions = ["goal", "analysis", "primitive", "primitive_family", "size",
-  "construction", "cores", "architecture", "model_family", "tier"];
-
-function buildDashboardControls() {
-  for (const [id, allLabel, initial] of [
-    ["dashboard-group", "All categories", "goal"],
-    ["dashboard-subgroup", "None", "analysis"],
-  ]) {
-    const select = document.getElementById(id);
-    select.add(new Option(allLabel, ""));
-    for (const [field, name] of dimensions) {
-      if (dashboardDimensions.includes(field)) select.add(new Option(name, field));
-    }
-    select.value = initial;
-    select.addEventListener("change", () => renderDashboard(filteredResults(true)));
-  }
-  document.getElementById("dashboard-all").addEventListener("change", () => renderDashboard(filteredResults(true)));
-}
-
 function comparisonKey(record) {
   const execution = record.execution;
   const suffix = `_${(record.model_family || "").toLowerCase()}_${execution.solver}`;
@@ -865,59 +870,12 @@ function comparisonKey(record) {
   const legacyId = archived && record.benchmark_id.endsWith(suffix);
   const instance = legacyId ? record.benchmark_id.slice(0, -suffix.length) : record.benchmark_id;
   return JSON.stringify([
-    instance, record.goal, record.analysis, cipherParameters(record),
+    instance, campaign(record), record.goal, record.analysis, cipherParameters(record),
     claaspVersion(record), claaspRevision(record), execution.protocol, execution.runner,
     cpuArchitecture(record), execution.machine?.platform, coreBudget(record), execution.affinity,
     execution.solver_timeout_seconds ?? execution.timeout_seconds,
     archived ? runDate(record) : execution.host,
   ]);
-}
-
-function terminalAnswer(record) {
-  return ["sat", "unsat", "optimum"].includes(record.status);
-}
-
-function dashboardStats(records) {
-  const entries = new Map();
-  const cases = new Map();
-  for (const record of records) {
-    const solver = record.execution.solver;
-    const family = record.model_family || "Not recorded";
-    const key = JSON.stringify([solver, family]);
-    if (!entries.has(key)) entries.set(key, {solver, family, completed: 0, trials: 0, wins: 0, matched: 0});
-    const entry = entries.get(key);
-    entry.trials += 1;
-    if (terminalAnswer(record)) entry.completed += 1;
-    if (record.execution.runner === "synthetic") continue;
-    const caseKey = comparisonKey(record);
-    if (!cases.has(caseKey)) cases.set(caseKey, new Map());
-    const group = cases.get(caseKey);
-    if (!group.has(key)) group.set(key, []);
-    group.get(key).push(record);
-  }
-  for (const group of cases.values()) {
-    const eligible = [...group.entries()].filter(([, rows]) =>
-      rows.every(row => row.status !== "error" && Number.isFinite(row.timing.wall_time_seconds)));
-    const matchedTrials = new Map();
-    for (const [key, rows] of eligible) {
-      const repeats = rows.map(row => row.execution.repeat ?? 0).sort((a, b) => a - b).join(",");
-      if (!matchedTrials.has(repeats)) matchedTrials.set(repeats, []);
-      const completed = rows.filter(terminalAnswer);
-      matchedTrials.get(repeats).push({key, count: completed.length,
-        time: median(completed.map(row => row.timing.wall_time_seconds))});
-    }
-    for (const scores of matchedTrials.values()) {
-      if (scores.length < 2) continue;
-      for (const {key} of scores) entries.get(key).matched += 1;
-      scores.sort((a, b) => b.count - a.count || a.time - b.time);
-      if (scores[0].count === 0) continue;
-      for (const score of scores) {
-        if (score.count === scores[0].count && score.time === scores[0].time) entries.get(score.key).wins += 1;
-      }
-    }
-  }
-  return [...entries.values()].sort((a, b) =>
-    b.wins - a.wins || b.completed / b.trials - a.completed / a.trials || a.solver.localeCompare(b.solver));
 }
 
 function readableCategory(value) {
@@ -932,41 +890,6 @@ function readableCategory(value) {
   const label = String(value || "Not recorded");
   if (Object.hasOwn(special, label)) return special[label];
   return label.includes("_") ? label.replaceAll("_", " ").replace(/^./, ch => ch.toUpperCase()) : label;
-}
-
-function renderDashboard(records) {
-  const fields = [...new Set([document.getElementById("dashboard-group").value,
-    document.getElementById("dashboard-subgroup").value].filter(Boolean))];
-  const all = document.getElementById("dashboard-all").checked;
-  const container = document.getElementById("dashboard-groups");
-  const open = new Set([...container.querySelectorAll("details[open]")].map(el => el.dataset.group));
-  const groups = new Map();
-  for (const record of records) {
-    const values = [claaspVersion(record), readableCategory(campaign(record)),
-      ...fields.map(field => readableCategory(fieldValue(record, field)))];
-    const key = values.join(" · ");
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(record);
-  }
-  if (!groups.size) {
-    container.innerHTML = "<p>No runs match these filters.</p>";
-    return;
-  }
-  const groupChanged = ![...open].some(key => groups.has(key));
-  container.innerHTML = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, {numeric: true}))
-    .map(([key, rows], index) => {
-      const stats = dashboardStats(rows);
-      const winners = stats[0].wins ? stats.filter(item => item.wins === stats[0].wins).map(item => item.solver).join(", ") : "";
-      const label = winners ? `${winners} · ${stats[0].wins} wins` : "No matched wins";
-      const isOpen = open.has(key) || (groupChanged && index < 3) || groups.size === 1;
-      return `<details class="dashboard-group" data-group="${escapeHtml(key)}"${isOpen ? " open" : ""}>
-        <summary>${escapeHtml(key)} <span> · ${escapeHtml(label)}</span></summary>
-        <table><thead><tr><th>Solver</th><th>Model</th><th>Completed / runs</th><th>Wins / matched cases</th></tr></thead>
-        <tbody>${(all ? stats : stats.slice(0, 5)).map(item =>
-          `<tr><td>${escapeHtml(item.solver)}</td><td>${escapeHtml(item.family)}</td>
-          <td>${item.completed} / ${item.trials}</td><td>${item.wins} / ${item.matched}</td></tr>`).join("")}</tbody></table>
-        </details>`;
-    }).join("");
 }
 
 function instanceKey(record) {
@@ -1041,6 +964,7 @@ function buildTabs() {
       document.querySelectorAll(".tab-panel").forEach(item => item.classList.remove("active"));
       button.classList.add("active");
       document.getElementById(button.dataset.tab).classList.add("active");
+      if (button.dataset.tab === "dashboard-panel") renderDashboard(filteredResults(true));
     });
   });
 }
@@ -1344,3 +1268,4 @@ def generate_site(results_dir: Path, output_dir: Path) -> None:
     (output_dir / "index.html").write_text(HTML.replace("__ASSET_VERSION__", asset_version), encoding="utf-8")
     (output_dir / "style.css").write_text(CSS, encoding="utf-8")
     (output_dir / "app.js").write_text(JS.replace("__ASSET_VERSION__", asset_version), encoding="utf-8")
+    (output_dir / "performance.js").write_bytes(Path(__file__).with_name("performance.js").read_bytes())
