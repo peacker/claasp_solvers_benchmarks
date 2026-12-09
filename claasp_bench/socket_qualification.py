@@ -112,17 +112,19 @@ def qualify(trial_worker, baseline, jobs, output):
                 reference = None
                 for repeat in range(REPEATS):
                     directory = history / f'{job["cores"]:02}c' / f"repeat-{repeat+1}"
-                    solo = {}
-                    for lane in (LANES if repeat % 2 == 0 else LANES[::-1]):
-                        args = (job, baseline, directory / f"solo-{lane[1]}", lane, "qualification-solo")
-                        solo[lane[1]] = pool.submit(trial_worker, *args).result()
+                    first, last = LANES if repeat % 2 == 0 else LANES[::-1]
+                    solo_first = pool.submit(trial_worker, job, baseline, directory / f"solo-{first[1]}",
+                                             first, "qualification-solo").result()
                     gate = manager.Barrier(2, timeout=90)
                     futures = [pool.submit(trial_worker, job, baseline,
                                            directory / f"paired-{lane[1]}", lane, "qualification-paired", gate)
                                for lane in LANES]
                     paired = [future.result() for future in futures]
-                    solo = [solo[0], solo[1]]
-                    samples.append({"repeat": repeat + 1, "solo": solo, "paired": paired})
+                    solo_last = pool.submit(trial_worker, job, baseline, directory / f"solo-{last[1]}",
+                                            last, "qualification-solo").result()
+                    solo = [solo_first, solo_last] if first[1] == 0 else [solo_last, solo_first]
+                    samples.append({"repeat": repeat + 1, "solo_first_node": first[1],
+                                    "solo": solo, "paired": paired})
                     rows = solo + paired
                     elapsed = [_elapsed(row) for row in rows]
                     answers = {_answer(row) for row in rows}
