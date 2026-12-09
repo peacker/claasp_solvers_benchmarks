@@ -18,7 +18,7 @@
     "state_bit_size": 800
   },
   "execution": {
-    "runner": "epyc2",
+    "runner": "bare_metal",
     "solver": "explicit",
     "kind": "staged_model",
     "timeout_seconds": 300,

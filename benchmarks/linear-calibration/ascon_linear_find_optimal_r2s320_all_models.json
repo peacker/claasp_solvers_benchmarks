@@ -1,0 +1,34 @@
+{
+  "id": "linear_calibration_03_ascon-linear-02r",
+  "tier": "extended",
+  "primitive": "Ascon",
+  "primitive_family": "permutation",
+  "goal": "minimize_trail_weight",
+  "analysis": "linear",
+  "parameters": {
+    "variant": "ascon",
+    "number_of_rounds": 2,
+    "construction": "SPN",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "weight_definition": "negative_log2_absolute_correlation",
+    "state_bit_size": 320
+  },
+  "execution": {
+    "runner": "bare_metal",
+    "solver": "explicit",
+    "kind": "staged_model",
+    "timeout_seconds": 120,
+    "num_threads": 1,
+    "seed": 1,
+    "source_case": "ascon-linear-02r",
+    "engines": [
+      "gurobi",
+      "open-wbo"
+    ]
+  },
+  "campaign": "linear_calibration"
+}

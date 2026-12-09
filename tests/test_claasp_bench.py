@@ -117,7 +117,7 @@ class ClaaspBenchTests(unittest.TestCase):
                     self.assertIn(fam, TAXONOMY["solver_family"])
 
     def test_native_name_keeps_campaign_and_stable_id(self) -> None:
-        from claasp_bench.metadata import annotate_epyc2
+        from claasp_bench.metadata import BARE_METAL_PLATFORM, annotate_bare_metal
         from claasp_bench import worker
 
         self.assertTrue(callable(worker.run_worker))
@@ -126,11 +126,24 @@ class ClaaspBenchTests(unittest.TestCase):
             "primitive": "Speck-32/64", "analysis": "differential",
             "goal": "minimize_trail_weight",
             "parameters": {"number_of_rounds": 7}, "model_family": "MAXSAT",
-            "execution": {"solver": "open-wbo"}, "provenance": {"source_case": "speck-07"},
+            "execution": {
+                "solver": "open-wbo", "runner": "lab-node", "host": "lab-node",
+                "machine": {"node": "lab-node", "cpu_model": "AMD EPYC 7763 64-Core Processor"},
+                "protocol": "lab-node-v5-pilot-300s",
+            },
+            "run_date_source": "Lab-node result-file timestamp",
+            "verification": {"error": "Connection closed by lab-node"},
+            "provenance": {"source_case": "speck-07"},
         }
-        annotate_epyc2(record)
-        annotate_epyc2(record)
+        annotate_bare_metal(record)
+        annotate_bare_metal(record)
         self.assertEqual(record["benchmark_id"], "pilot_05_speck-07")
+        self.assertEqual(record["execution"]["runner"], "bare_metal")
+        self.assertEqual(record["execution"]["host"], BARE_METAL_PLATFORM)
+        self.assertEqual(record["execution"]["machine"]["node"], BARE_METAL_PLATFORM)
+        self.assertEqual(record["execution"]["protocol"], "bare-metal-v5-pilot-300s")
+        self.assertEqual(record["run_date_source"], "Bare-metal result-file timestamp")
+        self.assertEqual(record["verification"]["error"], f"Connection closed by {BARE_METAL_PLATFORM}")
         self.assertEqual((record["tier"], record["campaign"]), ("extended", "pilot"))
         self.assertEqual(record["benchmark_name"],
                          "extended_speck_32_64_xor_differential_find_minimum_weight_r7b32k64_maxsat_open_wbo")

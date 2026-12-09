@@ -1,4 +1,4 @@
-"""Select follow-up cases from a completed EPYC2 pilot."""
+"""Select follow-up cases from a completed AMD EPYC 7763 bare metal pilot."""
 
 import argparse
 from collections import defaultdict
@@ -70,7 +70,7 @@ def main():
         print(case["id"], "middle-range solver families:", -order[0])
         for cores in (1, 8, 32):
             manifest = deepcopy(case)
-            manifest["campaign"] = "epyc2_followup"
+            manifest["campaign"] = "bare_metal_followup"
             manifest["id"] = f"followup_{case['id'].removeprefix('pilot_')}_{cores:02d}c"
             engines = [engine for engine in ENGINES if engine != "gurobi" or cores <= 8]
             if cores == 1 and case["goal"] != "decide_weight_threshold":

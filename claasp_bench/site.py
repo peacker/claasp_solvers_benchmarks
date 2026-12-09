@@ -25,7 +25,7 @@ HTML = """<!doctype html>
       <summary>About this dashboard</summary>
       <div class="site-about-body">
         <p>This dashboard reports automated cryptanalysis benchmarks run with <a href="https://github.com/Crypto-TII/claasp" target="_blank" rel="noopener">CLAASP</a> — a Python/Sage library for the algebraic analysis of symmetric cryptographic primitives. Each benchmark encodes a cryptanalytic challenge (finding XOR differential or linear trails, proving bounds, enumerating trails) for a specific cipher, then runs a full solver sweep comparing SAT, SMT, MILP, and CP (MiniZinc) backends.</p>
-        <p>Archived results come from GitHub Actions. Current CLAASP v5 results come from EPYC2. Use the CLAASP Version filter to choose a release and CLAASP Revision to choose a recorded commit. The Columns checkboxes control which fields Full Database displays.</p>
+        <p>Archived results come from GitHub Actions. Current CLAASP v5 results use an AMD EPYC 7763 bare-metal server. Use the CLAASP Version filter to choose a release and CLAASP Revision to choose a recorded commit. The Columns checkboxes control which fields Full Database displays.</p>
         <p>Source: <a href="https://github.com/peacker/claasp_solvers_benchmarks" target="_blank" rel="noopener">github.com/peacker/claasp_solvers_benchmarks</a></p>
       </div>
     </details>
@@ -884,7 +884,7 @@ function comparisonKey(record) {
 function readableCategory(value) {
   const special = {
     craft08_baseline: "CRAFT-08 baseline",
-    epyc2_followup: "EPYC2 follow-up",
+    bare_metal_followup: "Bare-metal follow-up",
     maxsat_primary: "MaxSAT primary",
     maxsat_overnight: "MaxSAT overnight",
     minimize_active_sboxes: "Minimize active S-boxes",

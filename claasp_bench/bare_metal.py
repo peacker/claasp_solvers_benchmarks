@@ -1,4 +1,4 @@
-"""Run pinned, staged CLAASP models with the native EPYC2 solver tools."""
+"""Run pinned, staged CLAASP models with the native AMD EPYC 7763 bare metal solver tools."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import sys
 import time
 
 from .maxsat import COMMANDS, read_answer, write_wcnf
-from .metadata import annotate_epyc2, machine_metadata
+from .metadata import BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
 
 
 VERSIONS = {
@@ -77,7 +77,7 @@ def rc2_trial(source, folder, model, seconds, cpu):
 
     command = ["taskset", "-c", str(cpu), "/usr/bin/time", "-o",
                str(folder / "resource.txt"), "-f", TIME, sys.executable,
-               "-m", "claasp_bench.epyc2", "--rc2-worker", str(source)]
+               "-m", "claasp_bench.bare_metal", "--rc2-worker", str(source)]
     start = time.monotonic()
     with (folder / "solver.log").open("w") as log:
         proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -168,7 +168,7 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
         if (previous["status"] != "error" and previous["claasp"]["revision"] == revision
                 and prior["affinity"] == list(range(cpu, cpu + cores))
                 and prior["timeout_seconds"] == execution.timeout_seconds):
-            return annotate_epyc2(previous)
+            return annotate_bare_metal(previous)
     if folder.exists():
         folder.rename(folder.with_name(f"{name}.previous-{time.time_ns()}"))
     folder.mkdir(parents=True)
@@ -231,6 +231,23 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
             if match:
                 actual = int(match[1])
     status = STATUS.get(run["status"], "error")
+    semantic_seconds = None
+    if benchmark.campaign == "linear_calibration" and (run.get("witness") or {}).get("valid"):
+        from .linear_calibration import verify_trial
+
+        semantic_start = time.monotonic()
+        try:
+            run["witness"] = verify_trial(benchmark.parameters, folder, engine, run["witness"])
+            if status == "optimum" and (
+                run.get("final_lower_bound") is None
+                or abs(run["witness"]["objective"] - run["final_lower_bound"]) > 1e-6
+            ):
+                raise ValueError("reported optimum has no matching lower bound")
+        except (ArithmeticError, AssertionError, KeyError, OSError, ValueError) as exc:
+            run["witness"]["valid"] = False
+            status = "error"
+            run["error"] = f"CLAASP replay failed: {type(exc).__name__}: {exc}"
+        semantic_seconds = time.monotonic() - semantic_start
     if status in {"sat", "optimum"} and not (run.get("witness") or {}).get("valid"):
         status = "error"
     expected = execution.expected_status
@@ -250,7 +267,7 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
         "primitive": benchmark.primitive, "primitive_family": benchmark.primitive_family,
         "analysis": benchmark.analysis, "goal": benchmark.goal, "model_family": FAMILIES[engine].upper(),
         "parameters": benchmark.parameters, "status": status,
-        "execution": {"runner": "epyc2", "host": socket.gethostname(), "solver": engine,
+        "execution": {"runner": BARE_METAL_RUNNER, "host": socket.gethostname(), "solver": engine,
                       "machine": machine_metadata(),
                       "seed": seed, "repeat": repeat, "num_threads": cores,
                       "observed_threads": actual, "timeout_seconds": seconds,
@@ -272,7 +289,9 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
         "verification": {"witness": run.get("witness"), "lower_bound": run.get("final_lower_bound"),
                          "solver_status": run["status"], "error": run.get("error")},
     }
-    annotate_epyc2(result)
+    if semantic_seconds is not None:
+        result["verification"]["semantic_replay_seconds"] = semantic_seconds
+    annotate_bare_metal(result)
     temp = record_file.with_suffix(".tmp")
     temp.write_text(json.dumps(result, indent=2) + "\n")
     temp.replace(record_file)
@@ -327,14 +346,14 @@ def main():
                                 not set(ex.task["engines"]) <= {*COMMANDS, "rc2", "innovium", "gurobi"}):
             parser.error("alternate affinity requires one-core MaxSAT or native MILP optimization")
         source = (root / "claasp" / ex.task["source_case"]).resolve(strict=True)
-        if (ex.runner != "epyc2" or ex.num_threads not in {1, 8, 32} or
+        if (ex.runner != BARE_METAL_RUNNER or ex.num_threads not in {1, 8, 32} or
                 case.goal not in {"decide_weight_threshold", "minimize_trail_weight", "minimize_active_sboxes"} or
                 not source.is_relative_to(root / "claasp") or
                 not set(ex.task["engines"]) <= VERSIONS.keys() or
                 not set(range(args.single_cpu, args.single_cpu + ex.num_threads)) <= os.sched_getaffinity(0)):
-            parser.error(f"invalid EPYC2 settings for {case.id}")
+            parser.error(f"invalid bare-metal settings for {case.id}")
         if ex.num_threads > 8 and "gurobi" in ex.task["engines"]:
-            parser.error("EPYC2's Gurobi license caps optimization at eight threads")
+            parser.error("The bare-metal Gurobi license caps optimization at eight threads")
         maxsat_engines = {engine for engine in ex.task["engines"] if FAMILIES[engine] == "maxsat"}
         if maxsat_engines and (ex.num_threads != 1 or case.goal == "decide_weight_threshold"):
             parser.error("MaxSAT engines require a one-core optimization case")
