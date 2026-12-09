@@ -116,6 +116,20 @@ class ClaaspBenchTests(unittest.TestCase):
                 for fam in b.execution.task.get("solver_families", []):
                     self.assertIn(fam, TAXONOMY["solver_family"])
 
+    def test_socket_budget_balancing_keeps_paired_configurations_together(self) -> None:
+        from claasp_bench.socket_qualification import distribute_by_budget
+
+        jobs = [
+            {"id": "a", "seed": 1, "seconds": 300},
+            {"id": "b", "seed": 1, "seconds": 600},
+            {"id": "a", "seed": 2, "seconds": 300},
+            {"id": "c", "seed": 1, "seconds": 120},
+        ]
+        lanes, budgets = distribute_by_budget(jobs, 6)
+        self.assertEqual({job["id"] for job in lanes[0]} & {job["id"] for job in lanes[1]}, set())
+        self.assertEqual(sum(budgets), 1320 * 6)
+        self.assertEqual(max(budgets), 720 * 6)
+
     def test_solver_configurations_hold_trial_limits_fixed(self) -> None:
         from claasp_bench.solver_config import parse_solver_configurations
 

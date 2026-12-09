@@ -1,6 +1,8 @@
 """Replay the published and current bare-metal Gurobi inputs under fixed strategy variants."""
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import multiprocessing
 from collections import defaultdict
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -16,6 +18,7 @@ from .metadata import BARE_METAL_PLATFORM, BARE_METAL_RUNNER, annotate_bare_meta
 from .peak_memory import collect_peak_memory
 from .results import load_result_records, summarize, write_json
 from .solver_config import native_gurobi, parse_solver_configurations
+from .socket_qualification import LANES, bind_lane, distribute_by_budget, qualify
 
 CAMPAIGN = "gurobi_strategy_sweep"
 CONFIGURATIONS = parse_solver_configurations({"gurobi": [
@@ -89,6 +92,11 @@ def inventory(base, published, batch, include_batch):
             "source": str(source), "input_sha256": raw["sha256"], "solver_sha256": raw["solver_sha256"],
             "original": row, "references": [],
         })
+        if row["status"] in {"optimum", "sat", "unsat"}:
+            field = "time_to_first_solution_seconds" if row["status"] == "sat" else "proof_time_seconds"
+            observed = row["timing"].get(field) or row["timing"].get("wall_time_seconds")
+            if isinstance(observed, (int, float)) and observed > 0:
+                job["control_seconds"] = observed
         job["references"].append({"id": case, "campaign": campaign, "repeat": repeat})
     ordered = sorted(jobs.values(), key=lambda job: (job["id"], job["seed"]))
     for job in ordered:
@@ -97,8 +105,13 @@ def inventory(base, published, batch, include_batch):
     return ordered, len(candidates)
 
 
-def trial(job, configuration, output):
+def trial(job, configuration, output, lane=None, protocol="gurobi-strategy-serial", gate=None):
     from native_smoke import GUROBI_HOME
+
+    cpu_start, numa_node = lane if lane else (0, None)
+    if lane:
+        bind_lane(job["cores"], lane)
+    affinity = list(range(cpu_start, cpu_start + job["cores"]))
 
     folder = output / job["id"] / f'gurobi-{configuration.name}-{job["cores"]:02}c-r{job["repeat"]}'
     record_file = folder / "result.json"
@@ -106,7 +119,10 @@ def trial(job, configuration, output):
         previous = json.loads(record_file.read_text())
         if (previous["provenance"]["input_sha256"] != job["input_sha256"]
                 or previous["solver_output"]["solver_parameters"] != configuration.options
-                or previous["execution"]["seed"] != job["seed"]):
+                or previous["execution"]["seed"] != job["seed"]
+                or previous["execution"]["protocol"] != protocol
+                or previous["execution"]["affinity"] != affinity
+                or previous["execution"]["timeout_seconds"] != job["seconds"]):
             raise ValueError(f"resume found different inputs in {folder}")
         return previous
     if folder.exists():
@@ -118,9 +134,13 @@ def trial(job, configuration, output):
         raise ValueError("original model or solver binary changed after inventory")
     started = now()
     model = read_lp(source)
-    args = SimpleNamespace(cores=job["cores"], seed=job["seed"], seconds=job["seconds"], cpu_start=0)
+    args = SimpleNamespace(cores=job["cores"], seed=job["seed"], seconds=job["seconds"], cpu_start=cpu_start)
     error = None
+    launched = None
     try:
+        if gate:
+            gate.wait()
+        launched = now()
         run = native_gurobi(source, folder, model, args, configuration)
         witness = run.get("witness")
         feasibility = origin["goal"] == "decide_weight_threshold"
@@ -161,14 +181,16 @@ def trial(job, configuration, output):
         "status": status, "created_at": now(), "started_at": started, "error": error,
         "execution": {
             "runner": BARE_METAL_RUNNER, "host": BARE_METAL_PLATFORM, "solver": "gurobi",
-            "machine": machine_metadata(), "num_threads": job["cores"], "affinity": list(range(job["cores"])),
+            "machine": machine_metadata(), "num_threads": job["cores"], "affinity": affinity,
+            "numa_memory_node": numa_node,
             "repeat": job["repeat"], "seed": job["seed"], "timeout_seconds": job["seconds"],
-            "solver_configuration": configuration.name, "protocol": "gurobi-strategy-paired",
+            "solver_configuration": configuration.name, "protocol": protocol,
         },
         "solver": {"name": "gurobi", "version": "11.0.0"},
         "solver_output": {"solver_version": "11.0.0", "solver_sha256": job["solver_sha256"],
                           "solver_parameters": configuration.options},
         "timing": {"wall_time_seconds": seconds, "solve_time_seconds": run.get("solver_seconds"),
+                   "solver_launch_utc": launched,
                    "proof_time_seconds": seconds if status in {"optimum", "unsat"} else None,
                    "time_to_first_solution_seconds": (first if first is not None else seconds) if status == "sat" else first},
         "resources": collect_peak_memory(folder, "gurobi", job["cores"]),
@@ -198,7 +220,7 @@ def report(records, output):
     groups = defaultdict(list)
     cases = defaultdict(list)
     conflicts = []
-    for key, rows in pairs.items():
+    for key, rows in sorted(pairs.items()):
         if rows.keys() != names:
             continue
         reference = rows["default"]
@@ -215,7 +237,9 @@ def report(records, output):
         groups[f'{reference["goal"]} / {reference["analysis"]} / {reference["primitive"]} / '
                f'{reference["execution"]["num_threads"]} cores'].append(rows)
 
+    plan = json.loads((output / "plan.json").read_text()) if (output / "plan.json").is_file() else {}
     lines = ["# Gurobi strategy sweep", "",
+             f"Execution mode: {plan.get('mode', 'serial')}. "
              f"{len(records)} trials recorded. Conflicting paired results excluded: {len(conflicts)}.", "",
              "Scores use time to a conclusive result divided by the original time cap. Timeouts and errors receive "
              "a penalty of 2. Winners are ranked by completion count and then average score. A single-case or single-seed "
@@ -259,6 +283,32 @@ def report(records, output):
     temp.replace(output / "report.md")
 
 
+def ordered_configurations(job):
+    configurations = list(CONFIGURATIONS)
+    Random(f'{job["id"]}:{job["seed"]}').shuffle(configurations)
+    return configurations
+
+
+def run_serial(jobs, output):
+    for job in jobs:
+        for config in ordered_configurations(job):
+            yield trial(job, config, output)
+
+
+def run_parallel(assignments, output):
+    context = multiprocessing.get_context("spawn")
+    with (ProcessPoolExecutor(max_workers=1, mp_context=context) as first,
+          ProcessPoolExecutor(max_workers=1, mp_context=context) as second):
+        pending = []
+        for executor, lane, jobs in zip((first, second), LANES, assignments, strict=True):
+            for job in jobs:
+                for config in ordered_configurations(job):
+                    pending.append(executor.submit(trial, job, config, output, lane,
+                                                   "gurobi-strategy-two-socket"))
+        for future in as_completed(pending):
+            yield future.result()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path)
@@ -266,26 +316,38 @@ def main():
     parser.add_argument("batch", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--inventory-only", action="store_true")
+    parser.add_argument("--qualify-parallel", action="store_true", help="use two sockets only if timing controls pass")
     args = parser.parse_args()
     jobs, count = inventory(args.base.resolve(), args.published, args.batch, not args.inventory_only)
+    budget = sum(job["seconds"] for job in jobs) * len(CONFIGURATIONS)
     print(f"{count} source runs, {len(jobs)} distinct model/core/cap/seed settings, "
-          f"{len(jobs) * len(CONFIGURATIONS)} trials, "
-          f"{sum(job['seconds'] for job in jobs) * len(CONFIGURATIONS)} s solver budget", flush=True)
+          f"{len(jobs) * len(CONFIGURATIONS)} trials, {budget} s serial solver budget", flush=True)
     if args.inventory_only:
         return
     args.output.mkdir(parents=True, exist_ok=True)
-    write_json(args.output / "plan.json", {"configurations": {c.name: c.options for c in CONFIGURATIONS},
-                                          "source_runs": count, "jobs": jobs})
+    parallel = False
+    if args.qualify_parallel:
+        print("Starting matched socket timing controls", flush=True)
+        decision = qualify(trial, CONFIGURATIONS[0], jobs, args.output)
+        parallel = decision["passed"]
+        print(f"Socket timing controls {'passed' if parallel else 'did not pass'}", flush=True)
+    mode = "two-socket" if parallel else "serial"
+    assignments, socket_budgets = distribute_by_budget(jobs, len(CONFIGURATIONS))
+    wall_budget = max(socket_budgets) if parallel else budget
+    print(f"{mode} mode, {wall_budget} s of allotted solver wall time", flush=True)
+    write_json(args.output / "plan.json", {
+        "configurations": {c.name: c.options for c in CONFIGURATIONS}, "source_runs": count,
+        "jobs": jobs, "mode": mode, "wall_budget_seconds": wall_budget,
+        "socket_budgets_seconds": socket_budgets if parallel else None,
+    })
     records = []
-    for job in jobs:
-        configurations = list(CONFIGURATIONS)
-        Random(f'{job["id"]}:{job["seed"]}').shuffle(configurations)
-        for configuration in configurations:
-            row = trial(job, configuration, args.output)
-            records.append(row)
-            refresh_records(records, args.output, summarize, write_json)
-            report(records, args.output)
-            print(job["id"], configuration.name, row["status"], row["timing"]["wall_time_seconds"], flush=True)
+    source = run_parallel(assignments, args.output) if parallel else run_serial(jobs, args.output)
+    for row in source:
+        records.append(row)
+        refresh_records(records, args.output, summarize, write_json)
+        report(records, args.output)
+        print(row["benchmark_id"], row["execution"]["solver_configuration"], row["status"],
+              row["timing"]["wall_time_seconds"], flush=True)
     (args.output / "FINISHED").write_text(now() + "\n")
 
 
