@@ -116,6 +116,25 @@ class ClaaspBenchTests(unittest.TestCase):
                 for fam in b.execution.task.get("solver_families", []):
                     self.assertIn(fam, TAXONOMY["solver_family"])
 
+    def test_native_name_keeps_campaign_and_stable_id(self) -> None:
+        from claasp_bench.metadata import annotate_epyc2
+        from claasp_bench import worker
+
+        self.assertTrue(callable(worker.run_worker))
+        record = {
+            "benchmark_id": "pilot_05_speck-07", "tier": "pilot",
+            "primitive": "Speck-32/64", "analysis": "differential",
+            "goal": "minimize_trail_weight",
+            "parameters": {"number_of_rounds": 7}, "model_family": "MAXSAT",
+            "execution": {"solver": "open-wbo"}, "provenance": {"source_case": "speck-07"},
+        }
+        annotate_epyc2(record)
+        annotate_epyc2(record)
+        self.assertEqual(record["benchmark_id"], "pilot_05_speck-07")
+        self.assertEqual((record["tier"], record["campaign"]), ("extended", "pilot"))
+        self.assertEqual(record["benchmark_name"],
+                         "extended_speck_32_64_xor_differential_find_minimum_weight_r7b32k64_maxsat_open_wbo")
+
     def test_run_report_and_site_generation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

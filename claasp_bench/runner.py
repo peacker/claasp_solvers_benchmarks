@@ -13,16 +13,8 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+from .metadata import machine_metadata
 from .schema import Benchmark, benchmark_to_dict, utc_now
-
-
-def cpu_model() -> str | None:
-    cpuinfo = Path("/proc/cpuinfo")
-    if cpuinfo.exists():
-        for line in cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
-            if line.lower().startswith("model name"):
-                return line.split(":", 1)[1].strip()
-    return platform.processor() or None
 
 
 def maxrss_to_mb(maxrss: int) -> float:
@@ -50,6 +42,7 @@ def _base_result(benchmark: Benchmark) -> dict[str, Any]:
         "benchmark_id": benchmark.id,
         "tier": benchmark.tier,
         "created_at": utc_now(),
+        "campaign": benchmark.campaign,
         "primitive": benchmark.primitive,
         "primitive_family": benchmark.primitive_family,
         "goal": benchmark.goal,
@@ -58,17 +51,7 @@ def _base_result(benchmark: Benchmark) -> dict[str, Any]:
         "tags": benchmark.tags,
         "execution": {
             **execution_dict,
-            "machine": {
-                "system": platform.system(),
-                "machine": platform.machine(),
-                "processor": platform.processor() or None,
-                "platform": platform.platform(),
-                "node": platform.node() or None,
-                "cpu_model": cpu_model(),
-                "cpu_count": os.cpu_count(),
-                "usable_cpu_count": len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count(),
-                "python": platform.python_version(),
-            },
+            "machine": machine_metadata().copy(),
         },
         "cipher": {
             "id": None,

@@ -4,6 +4,7 @@ import argparse
 from collections import defaultdict
 from pathlib import Path
 
+from claasp_bench.metadata import annotate_epyc2
 from claasp_bench.loader import load_benchmarks
 from claasp_bench.results import append_jsonl, load_result_records
 
@@ -25,7 +26,10 @@ def main():
     checksums = {name: digest for digest, name in
                  (line.split(maxsplit=1) for line in args.checksums.read_text().splitlines())}
     objectives = defaultdict(set)
+    existing = {}
     for row in load_result_records(published):
+        run = row["execution"]
+        existing[(row["benchmark_id"], run.get("solver"), run.get("repeat"))] = row
         if row["status"] == "optimum" and row.get("verification", {}).get("witness", {}).get("valid"):
             objectives[row["provenance"]["source_case"]].add(row["verification"]["witness"]["objective"])
 
@@ -57,6 +61,10 @@ def main():
                       f"invalid optimum for {key}")
                 objectives[source].add(witness["objective"])
             run["protocol"] = "epyc2-v5-maxsat-300s"
+            prior = existing.get(key, {})
+            if not run.get("machine") and prior.get("execution", {}).get("machine"):
+                run["machine"] = prior["execution"]["machine"]
+            annotate_epyc2(row)
         updates[published / f"epyc2-maxsat-{name}-v5.jsonl"] = records
 
     check(all(len(values) == 1 for values in objectives.values()), "conflicting verified optimum claims")

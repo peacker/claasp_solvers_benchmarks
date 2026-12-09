@@ -1,6 +1,6 @@
 {
   "id": "pilot_02_speck-05",
-  "tier": "pilot",
+  "tier": "extended",
   "primitive": "Speck-32/64",
   "primitive_family": "ARX",
   "goal": "minimize_trail_weight",
@@ -13,7 +13,9 @@
     ],
     "endpoints": "free",
     "input_condition": "nonzero",
-    "key_difference": "zero"
+    "key_difference": "zero",
+    "block_bit_size": 32,
+    "key_bit_size": 64
   },
   "execution": {
     "runner": "epyc2",
@@ -30,5 +32,6 @@
       "chuffed",
       "rc2"
     ]
-  }
+  },
+  "campaign": "pilot"
 }
