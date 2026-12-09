@@ -252,12 +252,12 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0, configuratio
                 actual = int(match[1])
     status = STATUS.get(run["status"], "error")
     semantic_seconds = None
-    if benchmark.campaign == "linear_calibration" and (run.get("witness") or {}).get("valid"):
+    if benchmark.campaign in {"linear_calibration", "trail_comparison_01"} and (run.get("witness") or {}).get("valid"):
         from .linear_calibration import verify_trial
 
         semantic_start = time.monotonic()
         try:
-            run["witness"] = verify_trial(benchmark.parameters, folder, engine, run["witness"])
+            run["witness"] = verify_trial(benchmark.parameters, folder, engine, run["witness"], benchmark.analysis)
             if status == "optimum" and (
                 run.get("final_lower_bound") is None
                 or abs(run["witness"]["objective"] - run["final_lower_bound"]) > 1e-6
@@ -340,6 +340,7 @@ def main():
     parser.add_argument("--revision-file", type=Path, default=Path("CLAASP_REVISION"))
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--single-cpu", type=int, default=0)
+    parser.add_argument("--tool-root", type=Path, help="directory with the staged portfolio and SCIP launchers")
     parser.add_argument("--stop-by", type=int, help="Unix timestamp after which no new trial may start")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--rc2-worker", type=Path, help=argparse.SUPPRESS)
@@ -392,6 +393,10 @@ def main():
         print(f"{case.id}: {', '.join(ex.task['engines'])}", flush=True)
     if args.dry_run:
         return
+    if args.tool_root:
+        import run_remaining
+
+        run_remaining.base.ROOT = args.tool_root.resolve(strict=True)
     output.mkdir(parents=True, exist_ok=True)
     records = []
     for case in cases:

@@ -1,0 +1,185 @@
+[
+  {
+    "id": "trail_comparison_01_01c_15_simon-32-64-linear-10r-fixed-w12",
+    "tier": "extended",
+    "primitive": "SIMON-32/64",
+    "primitive_family": "Feistel",
+    "goal": "decide_weight_threshold",
+    "analysis": "linear",
+    "parameters": {
+      "variant": "simon-32-64",
+      "number_of_rounds": 10,
+      "construction": "Feistel",
+      "nonlinear_operations": [
+        "and"
+      ],
+      "endpoints": "fixed",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_absolute_correlation",
+      "block_bit_size": 32,
+      "key_bit_size": 64,
+      "fixed_inputs": {
+        "key": 0
+      },
+      "input_mask": "0x11100040",
+      "output_mask": "0x11100404",
+      "mask_reference": "linear_calibration_06_simon-32-64-linear-10r/gurobi",
+      "weight_limit": 12
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 1,
+      "seed": 1,
+      "source_case": "simon-32-64-linear-10r-fixed-w12",
+      "engines": [
+        "innovium",
+        "gurobi",
+        "kissat",
+        "chuffed"
+      ],
+      "weight_limit": 12,
+      "expected_status": "unsat"
+    },
+    "campaign": "trail_comparison_01"
+  },
+  {
+    "id": "trail_comparison_01_04c_15_simon-32-64-linear-10r-fixed-w12",
+    "tier": "extended",
+    "primitive": "SIMON-32/64",
+    "primitive_family": "Feistel",
+    "goal": "decide_weight_threshold",
+    "analysis": "linear",
+    "parameters": {
+      "variant": "simon-32-64",
+      "number_of_rounds": 10,
+      "construction": "Feistel",
+      "nonlinear_operations": [
+        "and"
+      ],
+      "endpoints": "fixed",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_absolute_correlation",
+      "block_bit_size": 32,
+      "key_bit_size": 64,
+      "fixed_inputs": {
+        "key": 0
+      },
+      "input_mask": "0x11100040",
+      "output_mask": "0x11100404",
+      "mask_reference": "linear_calibration_06_simon-32-64-linear-10r/gurobi",
+      "weight_limit": 12
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 4,
+      "seed": 1,
+      "source_case": "simon-32-64-linear-10r-fixed-w12",
+      "engines": [
+        "innovium",
+        "gurobi",
+        "kissat",
+        "chuffed"
+      ],
+      "weight_limit": 12,
+      "expected_status": "unsat"
+    },
+    "campaign": "trail_comparison_01"
+  },
+  {
+    "id": "trail_comparison_01_08c_15_simon-32-64-linear-10r-fixed-w12",
+    "tier": "extended",
+    "primitive": "SIMON-32/64",
+    "primitive_family": "Feistel",
+    "goal": "decide_weight_threshold",
+    "analysis": "linear",
+    "parameters": {
+      "variant": "simon-32-64",
+      "number_of_rounds": 10,
+      "construction": "Feistel",
+      "nonlinear_operations": [
+        "and"
+      ],
+      "endpoints": "fixed",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_absolute_correlation",
+      "block_bit_size": 32,
+      "key_bit_size": 64,
+      "fixed_inputs": {
+        "key": 0
+      },
+      "input_mask": "0x11100040",
+      "output_mask": "0x11100404",
+      "mask_reference": "linear_calibration_06_simon-32-64-linear-10r/gurobi",
+      "weight_limit": 12
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 8,
+      "seed": 1,
+      "source_case": "simon-32-64-linear-10r-fixed-w12",
+      "engines": [
+        "innovium",
+        "gurobi",
+        "kissat",
+        "chuffed"
+      ],
+      "weight_limit": 12,
+      "expected_status": "unsat"
+    },
+    "campaign": "trail_comparison_01"
+  },
+  {
+    "id": "trail_comparison_01_32c_15_simon-32-64-linear-10r-fixed-w12",
+    "tier": "extended",
+    "primitive": "SIMON-32/64",
+    "primitive_family": "Feistel",
+    "goal": "decide_weight_threshold",
+    "analysis": "linear",
+    "parameters": {
+      "variant": "simon-32-64",
+      "number_of_rounds": 10,
+      "construction": "Feistel",
+      "nonlinear_operations": [
+        "and"
+      ],
+      "endpoints": "fixed",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_absolute_correlation",
+      "block_bit_size": 32,
+      "key_bit_size": 64,
+      "fixed_inputs": {
+        "key": 0
+      },
+      "input_mask": "0x11100040",
+      "output_mask": "0x11100404",
+      "mask_reference": "linear_calibration_06_simon-32-64-linear-10r/gurobi",
+      "weight_limit": 12
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 32,
+      "seed": 1,
+      "source_case": "simon-32-64-linear-10r-fixed-w12",
+      "engines": [
+        "innovium",
+        "kissat",
+        "chuffed"
+      ],
+      "weight_limit": 12,
+      "expected_status": "unsat"
+    },
+    "campaign": "trail_comparison_01"
+  }
+]
