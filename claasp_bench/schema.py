@@ -14,6 +14,7 @@ _TASK_KEYS = frozenset({
     "kind",
     "source_case",
     "engines",
+    "solver_configurations",
     "weight_limit",
     "solver_timeout_seconds",
     "available_only",
@@ -135,6 +136,15 @@ def benchmark_from_dict(data: dict[str, Any], source_path: str | None = None) ->
                 f"benchmark.execution.solver_families: {fam!r} must be one of {', '.join(TAXONOMY['solver_family'])}"
             )
 
+    if "solver_configurations" in task:
+        from .solver_config import parse_solver_configurations
+
+        try:
+            if runner != "bare_metal" or kind != "staged_model":
+                raise ValueError("named solver configurations require the staged bare-metal runner")
+            parse_solver_configurations(task["solver_configurations"], task.get("engines", []))
+        except ValueError as exc:
+            raise SchemaError(str(exc)) from exc
     solver_source = task.get("solver_source")
     if solver_source is not None and solver_source not in TAXONOMY["solver_source"]:
         raise SchemaError(
