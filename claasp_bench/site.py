@@ -517,6 +517,7 @@ const dimensions = [
   ["model_family", "Model", record => record.model_family],
   ["solver", "Solver", record => record.execution.solver],
   ["solver_version", "Solver Version", performanceVersion],
+  ["solver_configuration", "Solver Configuration", solverConfiguration],
   ["cores", "Core Budget", record => String(coreBudget(record) ?? "Not recorded")],
   ["duration", "Duration", record => durationBucket(record.timing.wall_time_seconds)],
   ["status", "Status", record => record.status],
@@ -533,6 +534,7 @@ const columnDescriptions = {
   model: "CLAASP modeling family used for this run.",
   solver: "Solver/backend used for this run.",
   solver_version: "Solver version detected from the executable, when available.",
+  solver_configuration: "Named strategy configuration for this run. The default label covers runs without a named variant.",
   solver_options: "Executable, options, selector, and command format used to call the solver.",
   status: "Normalized run status.",
   cores: "Actual thread count observed via /proc during the solver run (observed_threads). Falls back to configured num_threads or usable_cpu_count when not available.",
@@ -592,6 +594,7 @@ const runColumns = [
   ["model", "Model", record => record.model_family],
   ["solver", "Solver", record => record.execution.solver],
   ["solver_version", "Solver Version", record => (record.solver_output || {}).solver_version],
+  ["solver_configuration", "Solver Configuration", solverConfiguration],
   ["solver_options", "Solver Options", record => solverOptions(record)],
   ["status", "Status", record => record.status],
   ["cores", "Cores", record => {
@@ -707,6 +710,7 @@ function solverOptions(record) {
   return fmtValue({
     executable: output.solver_executable,
     options: output.solver_options,
+    parameters: output.solver_parameters,
     selector: output.solver_selector,
     format: output.solver_command_format,
   });
@@ -1100,7 +1104,11 @@ function buildSummaryData(records) {
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, items]) => {
     const durations = items.map(r => r.timing.wall_time_seconds).filter(v => typeof v === "number");
     const statuses = items.reduce((counts, r) => { counts[r.status] = (counts[r.status] || 0) + 1; return counts; }, {});
-    const solvers = [...new Set(items.map(r => r.execution.solver).filter(Boolean))].sort();
+    const solvers = [...new Set(items.map(record => {
+      const name = record.execution.solver;
+      const config = solverConfiguration(record);
+      return name && (config === "default" ? name : `${name} (${config})`);
+    }).filter(Boolean))].sort();
     const total = durations.length ? durations.reduce((s, v) => s + v, 0) : null;
     const completed = items.filter(r => ["sat", "unsat", "optimum"].includes(r.status))
       .map(r => r.timing.wall_time_seconds).filter(v => typeof v === "number");

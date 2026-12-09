@@ -116,6 +116,18 @@ class ClaaspBenchTests(unittest.TestCase):
                 for fam in b.execution.task.get("solver_families", []):
                     self.assertIn(fam, TAXONOMY["solver_family"])
 
+    def test_solver_configurations_hold_trial_limits_fixed(self) -> None:
+        from claasp_bench.solver_config import parse_solver_configurations
+
+        raw = {"gurobi": [{"name": "default"}, {"name": "proof", "options": {"MIPFocus": 2, "Cuts": 2}}]}
+        default, proof = parse_solver_configurations(raw, ["gurobi"])["gurobi"]
+        self.assertEqual(default.options, {})
+        self.assertEqual(proof.options, {"Cuts": 2, "MIPFocus": 2})
+        with self.assertRaises(ValueError):
+            parse_solver_configurations({"gurobi": [{"name": "short", "options": {"TimeLimit": 1}}]}, ["gurobi"])
+        with self.assertRaises(ValueError):
+            parse_solver_configurations({"gurobi": [{"name": "proof"}, {"name": "proof"}]}, ["gurobi"])
+
     def test_peak_memory_distinguishes_native_and_portfolio_measurements(self) -> None:
         from claasp_bench.peak_memory import collect_peak_memory
 

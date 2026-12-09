@@ -18,6 +18,7 @@ import time
 from .maxsat import COMMANDS, read_answer, write_wcnf
 from .metadata import BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
 from .peak_memory import collect_peak_memory
+from .solver_config import native_gurobi, parse_solver_configurations
 
 
 VERSIONS = {
@@ -157,14 +158,15 @@ def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir, cp
     return result
 
 
-def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
+def trial(benchmark, engine, root, output, revision, repeat, cpu=0, configuration=None):
     import run_remaining
     from native_smoke import witness as check_lp_witness
 
     execution = benchmark.execution
     cores = execution.num_threads
     task = execution.task
-    name = f"{engine}-{cores:02d}c-r{repeat}"
+    label = f"{engine}-{configuration.name}" if configuration else engine
+    name = f"{label}-{cores:02d}c-r{repeat}"
     folder = output / benchmark.id / name
     record_file = folder / "result.json"
     if record_file.exists():
@@ -172,7 +174,10 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
         prior = previous["execution"]
         if (previous["status"] != "error" and previous["claasp"]["revision"] == revision
                 and prior["affinity"] == list(range(cpu, cpu + cores))
-                and prior["timeout_seconds"] == execution.timeout_seconds):
+                and prior["timeout_seconds"] == execution.timeout_seconds
+                and prior.get("solver_configuration") == (configuration.name if configuration else None)
+                and previous.get("solver_output", {}).get("solver_parameters", {}) ==
+                (configuration.options if configuration else {})):
             memory = collect_peak_memory(folder, engine, cores)
             if memory:
                 previous["resources"] = {**(previous.get("resources") or {}), **memory}
@@ -206,6 +211,13 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
         elif engine in COMMANDS:
             run = external_maxsat_trial(engine, source, folder, original, seconds,
                                         root / "solvers" / "maxsat" / "bin", cpu)
+        elif configuration:
+            from types import SimpleNamespace
+
+            args = SimpleNamespace(cores=cores, seed=seed, seconds=seconds, cpu_start=cpu)
+            run = native_gurobi(inputs / "model.lp", folder, model, args, configuration)
+            if feasibility:
+                run["final_lower_bound"] = None
         elif cpu:
             from types import SimpleNamespace
             from native_smoke import run as run_native
@@ -297,6 +309,9 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
         "verification": {"witness": run.get("witness"), "lower_bound": run.get("final_lower_bound"),
                          "solver_status": run["status"], "error": run.get("error")},
     }
+    if configuration:
+        result["execution"]["solver_configuration"] = configuration.name
+        result["solver_output"]["solver_parameters"] = configuration.options
     if semantic_seconds is not None:
         result["verification"]["semantic_replay_seconds"] = semantic_seconds
     annotate_bare_metal(result)
@@ -354,7 +369,7 @@ def main():
                                 not set(ex.task["engines"]) <= {*COMMANDS, "rc2", "innovium", "gurobi"}):
             parser.error("alternate affinity requires one-core MaxSAT or native MILP optimization")
         source = (root / "claasp" / ex.task["source_case"]).resolve(strict=True)
-        if (ex.runner != BARE_METAL_RUNNER or ex.num_threads not in {1, 8, 32} or
+        if (ex.runner != BARE_METAL_RUNNER or ex.num_threads not in {1, 4, 8, 32} or
                 case.goal not in {"decide_weight_threshold", "minimize_trail_weight", "minimize_active_sboxes"} or
                 not source.is_relative_to(root / "claasp") or
                 not set(ex.task["engines"]) <= VERSIONS.keys() or
@@ -380,15 +395,19 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     records = []
     for case in cases:
+        task = case.execution.task
+        configurations = parse_solver_configurations(task.get("solver_configurations", {}), task["engines"])
         for repeat in range(1, args.repeat + 1):
-            for engine in case.execution.task["engines"]:
-                if args.stop_by and time.time() + case.execution.timeout_seconds + 20 >= args.stop_by:
-                    print("Overnight deadline would leave less than a full trial budget.", flush=True)
-                    return
-                record = trial(case, engine, root, output, revision, repeat, args.single_cpu)
-                records.append(record)
-                refresh_records(records, output, summarize, write_json)
-                print(case.id, engine, record["status"], record["timing"]["wall_time_seconds"], flush=True)
+            for engine in task["engines"]:
+                for configuration in configurations.get(engine, (None,)):
+                    if args.stop_by and time.time() + case.execution.timeout_seconds + 20 >= args.stop_by:
+                        print("Overnight deadline would leave less than a full trial budget.", flush=True)
+                        return
+                    record = trial(case, engine, root, output, revision, repeat, args.single_cpu, configuration)
+                    records.append(record)
+                    refresh_records(records, output, summarize, write_json)
+                    label = configuration.name if configuration else "default"
+                    print(case.id, engine, label, record["status"], record["timing"]["wall_time_seconds"], flush=True)
 
 
 if __name__ == "__main__":

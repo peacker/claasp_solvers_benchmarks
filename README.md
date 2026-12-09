@@ -228,6 +228,40 @@ to check the MIPLIB completion gate, dry-run the manifests, and start
 calibration. Any returned witness is checked against the exported model
 and replayed against CLAASP's component semantics outside the solver timer.
 
+## Solver configurations and the Gurobi strategy sweep
+
+A staged bare-metal manifest can run multiple named configurations of one
+engine with the same case ID. For example, with `"engines": ["gurobi"]` use:
+
+```json
+"solver_configurations": {
+  "gurobi": [
+    {"name": "default", "options": {}},
+    {"name": "bound_focus", "options": {"MIPFocus": 3}}
+  ]
+}
+```
+
+The runner stores configuration names and strategy parameters in the result
+and uses separate trial directories. Case plots, performance profiles, and
+the Solver Configuration filter distinguish these runs. Use Solver Options
+in Full Database to inspect the parameter values. Thread counts, time
+limits, seed, and numerical tolerances are held by the benchmark settings.
+
+The Gurobi sweep replays the exact LPs underlying published bare-metal
+Gurobi 11 trials and the first trail comparison. It pairs the default,
+each of the three nondefault MIPFocus strategies, aggressive presolve and
+cuts, and the latter combined with optimality focus. Runs keep the
+original core budget, cap, and seed. Exact duplicate inputs with identical
+budgets and seeds are run once and linked back to all original trials.
+Archived Docker records without retained LPs need a separate replay.
+
+Launch with `scripts/run-bare-metal-gurobi-sweep.sh BENCHMARK_ROOT CURRENT_BATCH OUTPUT`.
+The launcher waits on the current campaign lock and checks its final
+trial count before starting. The sweep writes a progress JSONL and a
+Markdown report with matched completion rates and normalized PAR2 scores
+by task, analysis, and primitive.
+
 ## MaxSAT tools image
 
 `scripts/build-maxsat-image.sh` builds `claasp-bench-maxsat:mse2026-amd64`.

@@ -1,8 +1,9 @@
-"""Export and check the exact CLAASP v5 relations used by linear calibration."""
+"""Export and check the exact CLAASP v5 relations used by trail benchmarks."""
 
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from dataclasses import replace
 from fractions import Fraction
 from hashlib import sha256
@@ -16,11 +17,11 @@ from time import monotonic
 from .loader import load_benchmarks
 
 
-CAMPAIGN = "linear_calibration"
+CAMPAIGNS = {"linear_calibration", "trail_comparison_01"}
 MODEL_FILES = ("model.lp", "model.cnf", "model.mzn", "model.smt2")
 
 
-def build_relation(parameters):
+def build_relation(parameters, analysis="linear"):
     from claasp.primitives import Ascon, DES, Present, Simon
     from claasp.representations.constraints.smt.word_xor_linear import WordXorLinearSMTModel
 
@@ -32,40 +33,53 @@ def build_relation(parameters):
         "des": lambda: DES(number_of_rounds=rounds, number_of_sboxes=8),
         "ascon": lambda: Ascon(number_of_rounds=rounds),
     }
-    model = WordXorLinearSMTModel(
-        constructors[variant](), nonzero_input="plaintext",
-        fixed_inputs=parameters.get("fixed_inputs"), maximum_weight=parameters.get("weight_limit"),
-    )
+    primitive = constructors[variant]()
+    options = {"nonzero_input": "plaintext", "maximum_weight": parameters.get("weight_limit")}
+    if analysis == "differential":
+        from claasp.representations.constraints.smt.word_xor_differential import WordXorDifferentialSMTModel
+
+        model = WordXorDifferentialSMTModel(
+            primitive, fixed_input_differences=parameters["fixed_input_differences"], **options,
+        )
+    else:
+        if "input_mask" in parameters:
+            options.update(fixed_input_masks={"plaintext": int(parameters["input_mask"], 16)},
+                           output_mask=int(parameters["output_mask"], 16))
+        model = WordXorLinearSMTModel(primitive, fixed_inputs=parameters.get("fixed_inputs"), **options)
     return model, model.smt_formula()
 
 
-def check_assignment(model, assignment, objective, limit):
+def check_assignment(model, assignment, objective, limit, analysis="linear"):
     trail = model.decode_characteristic(assignment)
     if not model.check_characteristic(trail):
         raise ValueError("assignment failed independent CLAASP component and wiring checks")
-    correlation = Fraction(trail.sign)
+    coefficient = Fraction(trail.sign if analysis == "linear" else 1)
     for step in trail.steps:
         transition = step.transition
-        correlation *= abs(Fraction(transition.numerator, transition.denominator))
-    magnitude = abs(correlation)
+        coefficient *= abs(Fraction(transition.numerator, transition.denominator))
+    magnitude = abs(coefficient)
     if limit is None:
         if magnitude != Fraction(1, 1 << objective):
-            raise ValueError("model objective differs from the exact trail correlation")
+            raise ValueError("model objective differs from the exact trail coefficient")
         weight = objective
     else:
         if magnitude < Fraction(1, 1 << limit):
-            raise ValueError("exact trail correlation violates the weight bound")
+            raise ValueError("exact trail coefficient violates the weight bound")
         weight = log2(magnitude.denominator) - log2(magnitude.numerator)
+    if analysis == "differential":
+        return {"objective": weight, "probability": str(coefficient),
+                "input_differences": {name: hex(value) for name, value in trail.input_differences},
+                "output_difference": hex(trail.output_difference)}
     return {
-        "objective": weight, "signed_correlation": str(correlation),
+        "objective": weight, "signed_correlation": str(coefficient),
         "input_masks": {name: hex(mask) for name, mask in trail.input_masks},
         "output_mask": hex(trail.output_mask),
     }
 
 
-def verify_trial(parameters, folder, engine, witness):
-    model, formula = build_relation(parameters)
-    paths = (folder / "checked.sol", folder / engine / "result.sol")
+def verify_trial(parameters, folder, engine, witness, analysis="linear"):
+    model, formula = build_relation(parameters, analysis)
+    paths = (folder / "best-verified.sol", folder / "checked.sol", folder / engine / "result.sol")
     path = next((path for path in paths if path.is_file()), None)
     if path is None:
         raise ValueError("missing solution for independent CLAASP replay")
@@ -75,7 +89,7 @@ def verify_trial(parameters, folder, engine, witness):
             name, value = line.split()
             entries[name] = round(Fraction(value))
     assignment = {name: entries.get(name, 0) for name in formula.variables}
-    semantic = check_assignment(model, assignment, witness["objective"], parameters.get("weight_limit"))
+    semantic = check_assignment(model, assignment, witness["objective"], parameters.get("weight_limit"), analysis)
     return {**witness, **semantic}
 
 
@@ -108,7 +122,7 @@ def export_case(case, directory):
 
     started = monotonic()
     parameters = case.parameters
-    model, formula = build_relation(parameters)
+    model, formula = build_relation(parameters, case.analysis)
     cnf = CNFFormula(formula.variables, formula.assertions, formula.provenance)
     lp = cnf_to_milp(cnf)
     cp = BooleanMiniZincLowerer().lower(cnf)
@@ -116,18 +130,17 @@ def export_case(case, directory):
     directory.mkdir(parents=True, exist_ok=False)
     weights = model._weight_names
     if case.goal == "minimize_trail_weight":
-        if model._probability_bits or not weights or len(weights) != len(set(weights)):
-            raise ValueError("expected distinct unary bits for an exact integral objective")
+        if model._probability_bits or not weights:
+            raise ValueError("expected Boolean bits for an exact integral objective")
         positions = {name: i for i, name in enumerate(cnf.variables, 1)}
-        lp = replace(lp, objective=LinearExpression.from_terms(dict.fromkeys(weights, 1)))
+        lp = replace(lp, objective=LinearExpression.from_terms(Counter(weights)))
         cp = replace(cp, solve="solve minimize sum([" +
                      ", ".join(f"bool2int(v_{name})" for name in weights) + "]);")
         (directory / "objective.json").write_text(json.dumps({
             "variables": weights, "dimacs_ids": [positions[name] for name in weights],
         }) + "\n")
-    elif not (case.goal == "decide_weight_threshold" and isinstance(parameters["weight_limit"], int)
-              and model._probability_bits):
-        raise ValueError("expected an exact rational-product threshold")
+    elif not (case.goal == "decide_weight_threshold" and isinstance(parameters["weight_limit"], int)):
+        raise ValueError("expected an exact integer weight threshold")
     exports = (
         LPExporter().export(lp),
         DimacsExporter().export(cnf, include_variable_map=False),
@@ -143,7 +156,7 @@ def export_case(case, directory):
     }
 
 
-def check_with_kissat(directory, executable, seconds, model, formula, limit):
+def check_with_kissat(directory, executable, seconds, model, formula, limit, analysis="linear"):
     cnf = directory / "model.cnf"
     try:
         run = subprocess.run([executable, str(cnf)], capture_output=True, text=True, timeout=seconds)
@@ -157,7 +170,7 @@ def check_with_kissat(directory, executable, seconds, model, formula, limit):
                 for value in line.split() if value != "0"]
     assignment = {formula.variables[abs(literal) - 1]: int(literal > 0) for literal in literals}
     objective = sum(assignment[name] for name in model._weight_names)
-    return {"status": "sat", **check_assignment(model, assignment, objective, limit)}
+    return {"status": "sat", **check_assignment(model, assignment, objective, limit, analysis)}
 
 
 def main():
@@ -169,17 +182,28 @@ def main():
     parser.add_argument("--smoke-seconds", type=int, default=3)
     args = parser.parse_args()
     cases = sorted(load_benchmarks(args.manifests), key=lambda case: case.id)
-    if not cases or any(case.campaign != CAMPAIGN for case in cases):
-        parser.error("expected linear-calibration manifests")
-    checksums, report = [], []
+    if not cases or any(case.campaign not in CAMPAIGNS for case in cases):
+        parser.error("expected trail benchmark manifests")
+    checksums, report, exported = [], [], {}
     for case in cases:
-        directory = args.output / "claasp" / case.execution.task["source_case"]
+        source_case = case.execution.task["source_case"]
+        signature = (case.analysis, case.goal, case.parameters)
+        if source_case in exported:
+            if exported[source_case] != signature:
+                raise ValueError(f"mixed models for source {source_case}")
+            continue
+        exported[source_case] = signature
+        directory = args.output / "claasp" / source_case
         model, formula, row = export_case(case, directory)
         if args.kissat:
             row["witness_smoke"] = check_with_kissat(
                 directory, args.kissat, args.smoke_seconds, model, formula,
-                case.parameters.get("weight_limit"),
+                case.parameters.get("weight_limit"), case.analysis,
             )
+            expected = case.execution.expected_status
+            smoke_status = row["witness_smoke"]["status"]
+            if expected in {"sat", "unsat"} and smoke_status not in {expected, expected + "_reported", "timeout"}:
+                raise ValueError(f"Kissat smoke contradicts the expected result for {case.id}")
         report.append(row)
         for path in sorted(directory.iterdir()):
             checksums.append(f"{sha256(path.read_bytes()).hexdigest()}  {path.relative_to(args.output)}")

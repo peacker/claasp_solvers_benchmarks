@@ -41,8 +41,14 @@ function performanceVersion(record) {
   return record.solver_output?.solver_version || record.solver?.version || "Not recorded";
 }
 
+function solverConfiguration(record) {
+  return record.execution.solver_configuration || "default";
+}
+
 function performanceSolverKey(record) {
-  return JSON.stringify([record.execution.solver, record.model_family || "Unknown model", performanceVersion(record)]);
+  const parameters = Object.entries(record.solver_output?.solver_parameters || {}).sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([record.execution.solver, record.model_family || "Unknown model", performanceVersion(record),
+    solverConfiguration(record), parameters]);
 }
 
 function conclusiveResult(record) {
@@ -195,8 +201,10 @@ function performanceCaseLabel(rows) {
 }
 
 function performanceSolverLabel(key) {
-  const [name, model, version] = JSON.parse(key);
-  return `${name} · ${model}${version === "Not recorded" ? "" : ` · ${version}`}`;
+  const [name, model, version, config, parameters] = JSON.parse(key);
+  const options = parameters.map(([parameter, value]) => `${parameter}=${value}`).join(", ");
+  const label = config !== "default" || options ? ` · ${config}${options ? ` (${options})` : ""}` : "";
+  return `${name} · ${model}${version === "Not recorded" ? "" : ` · ${version}`}${label}`;
 }
 
 function caseDetails(record) {
@@ -375,7 +383,10 @@ function matchedPanels(records) {
   for (const [key, roster] of rosters) {
     const data = comparisonPanel(records.filter(row => roster.has(performanceSolverKey(row))));
     if (!data.matched.length) continue;
-    const names = [...roster].map(entry => JSON.parse(entry)[0]).join(", ");
+    const names = [...roster].map(entry => {
+      const [solver, , , config] = JSON.parse(entry);
+      return config === "default" ? solver : `${solver} (${config})`;
+    }).join(", ");
     alternatives.push({key, label: `${data.matched.length} matched · ${names}`, data});
   }
   alternatives.sort((a, b) => b.data.matched.length - a.data.matched.length ||
