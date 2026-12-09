@@ -17,6 +17,7 @@ import time
 
 from .maxsat import COMMANDS, read_answer, write_wcnf
 from .metadata import BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
+from .peak_memory import collect_peak_memory
 
 
 VERSIONS = {
@@ -115,11 +116,15 @@ def check_maxsat(source, folder, model, literals, cost):
 
 
 def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir, cpu):
+    from native_smoke import TIME
+
     executable, *options = COMMANDS[engine]
+    binary = binary_dir / executable
     weights = json.loads((source / "objective.json").read_text())["dimacs_ids"]
     problem = folder / "model.wcnf"
     variables = write_wcnf(source / "model.cnf", weights, problem)
-    command = ["taskset", "-c", str(cpu), str(binary_dir / executable), *options, str(problem)]
+    command = ["taskset", "-c", str(cpu), "/usr/bin/time", "-o", str(folder / "resource.txt"),
+               "-f", TIME, str(binary), *options, str(problem)]
     start = time.monotonic()
     log_path = folder / "solver.log"
     timed_out = False
@@ -138,7 +143,7 @@ def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir, cp
     wall = time.monotonic() - start
     result = {"status": "time_limit", "wall_seconds": wall, "workers_observed": 1,
               "command": command, "input_sha256": sha256(problem.read_bytes()).hexdigest(),
-              "solver_sha256": sha256(Path(command[3]).read_bytes()).hexdigest()}
+              "solver_sha256": sha256(binary.read_bytes()).hexdigest()}
     if timed_out:
         return result
     status, cost, literals = read_answer(log_path.read_text(errors="replace"), variables)
@@ -168,6 +173,9 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
         if (previous["status"] != "error" and previous["claasp"]["revision"] == revision
                 and prior["affinity"] == list(range(cpu, cpu + cores))
                 and prior["timeout_seconds"] == execution.timeout_seconds):
+            memory = collect_peak_memory(folder, engine, cores)
+            if memory:
+                previous["resources"] = {**(previous.get("resources") or {}), **memory}
             return annotate_bare_metal(previous)
     if folder.exists():
         folder.rename(folder.with_name(f"{name}.previous-{time.time_ns()}"))
@@ -274,7 +282,7 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
                       "affinity": list(range(cpu, cpu + cores))},
         "claasp": {"version": "5.0.0rc1", "revision": revision},
         "cipher": {"parameters": benchmark.parameters},
-        "resources": {"peak_memory_mb": None},
+        "resources": {"peak_memory_mb": None, **collect_peak_memory(folder, engine, cores)},
         "solver_output": {"solver_version": VERSIONS[engine],
                           "solver_sha256": run.get("solver_sha256"),
                           "solver_options": list(COMMANDS[engine][1:]) if engine in COMMANDS else None},

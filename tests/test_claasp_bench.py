@@ -116,6 +116,23 @@ class ClaaspBenchTests(unittest.TestCase):
                 for fam in b.execution.task.get("solver_families", []):
                     self.assertIn(fam, TAXONOMY["solver_family"])
 
+    def test_peak_memory_distinguishes_native_and_portfolio_measurements(self) -> None:
+        from claasp_bench.peak_memory import collect_peak_memory
+
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = Path(tmp)
+            (trial / "resource.txt").write_text("max_rss_kib=5120\n")
+            self.assertEqual(collect_peak_memory(trial, "scip", 4), {"process_peak_rss_kib": 5120})
+            portfolio = trial / "q00" / "portfolio"
+            portfolio.mkdir(parents=True)
+            (portfolio / "worker-00.time").write_text("max_rss_kib=3072\n")
+            report = portfolio / "result.json"
+            report.write_text('{"workers": [{}, {}, {}, {}], "sampled_peak_sum_solver_rss_kib": 4096}')
+            self.assertEqual(collect_peak_memory(trial, "kissat", 4), {"portfolio_sampled_peak_rss_kib": 4096})
+            self.assertEqual(collect_peak_memory(trial, "kissat", 1), {"process_peak_rss_kib": 3072})
+            report.write_text('{"workers": [{}, {}, {}, {}], "sampled_peak_sum_solver_rss_kib": null}')
+            self.assertEqual(collect_peak_memory(trial, "kissat", 4), {})
+
     def test_native_name_keeps_campaign_and_stable_id(self) -> None:
         from claasp_bench.metadata import BARE_METAL_PLATFORM, annotate_bare_metal
         from claasp_bench import worker

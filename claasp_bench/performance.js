@@ -210,6 +210,13 @@ function caseDetails(record) {
   if (record.status === "timeout" && Number.isFinite(performanceCap(record))) details.push(`cap ${performanceCap(record)} s`);
   if (witness?.valid && Number.isFinite(witness.objective)) details.push(`objective ${witness.objective}`);
   if (Number.isFinite(bound)) details.push(`bound ${bound}`);
+  const resources = record.resources ?? {};
+  if (Number.isFinite(resources.process_peak_rss_kib)) {
+    details.push(`process peak RSS ${fmtRSS(resources.process_peak_rss_kib)}`);
+  }
+  if (Number.isFinite(resources.portfolio_sampled_peak_rss_kib)) {
+    details.push(`sampled portfolio peak RSS ${fmtRSS(resources.portfolio_sampled_peak_rss_kib)}`);
+  }
   return `${label} · ${details.join(" · ")}`;
 }
 

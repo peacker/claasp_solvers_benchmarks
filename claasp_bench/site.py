@@ -539,7 +539,9 @@ const columnDescriptions = {
   build: "Model building time reported by CLAASP, when available.",
   solve: "Solver time reported by CLAASP, when available.",
   wall: "End-to-end wall-clock time measured by the benchmark runner.",
-  memory: "Peak memory in MB, preferring CLAASP/solver data when available.",
+  memory: "Memory in MB as reported by the archived runner or solver.",
+  process_rss: "Peak resident set size of one solver process, including its threads. Measured by GNU time.",
+  portfolio_rss: "Largest sampled sum of RSS across concurrent portfolio workers. Sampling can miss short peaks and count shared pages in more than one worker.",
   model_size: "Model size fields such as variables, constraints, clauses, and generated file size.",
   claasp_output: "CLAASP metadata and method-specific fields.",
   solver_output: "Solver-specific metadata and output fields.",
@@ -611,7 +613,9 @@ const runColumns = [
   ["build", "Build", record => fmtSeconds(record.timing.build_time_seconds)],
   ["solve", "Solve", record => fmtSeconds(record.timing.solve_time_seconds)],
   ["wall", "Wall", record => fmtSeconds(record.timing.wall_time_seconds)],
-  ["memory", "Memory", record => fmtMemory(record.resources?.peak_memory_mb)],
+  ["process_rss", "Process peak RSS", record => fmtRSS(record.resources?.process_peak_rss_kib)],
+  ["portfolio_rss", "Sampled portfolio peak RSS", record => fmtRSS(record.resources?.portfolio_sampled_peak_rss_kib)],
+  ["memory", "Legacy memory", record => fmtMemory(record.resources?.peak_memory_mb)],
   ["model_size", "Model Size", record => modelSize(record)],
   ["claasp_output", "CLAASP Output", record => fmtValue(record.claasp_output || {})],
   ["solver_output", "Solver Output", record => fmtValue(record.solver_output || {})],
@@ -622,7 +626,7 @@ let allResults = [];
 let taxonomy = {};
 const presets = {
   Default: ["date", "case", "goal", "solver", "status", "cores", "wall", "objective"],
-  Timing: ["case", "solver", "status", "cores", "wall", "solve", "proof", "objective", "bound"],
+  Timing: ["case", "solver", "status", "cores", "wall", "solve", "proof", "objective", "bound", "process_rss", "portfolio_rss"],
   Provenance: ["date", "tier", "campaign", "benchmark", "architecture", "version", "revision"],
 };
 let visibleColumns = new Set(presets.Default);
@@ -669,6 +673,10 @@ function fmtDate(iso) {
 
 function fmtMemory(value) {
   return value === null || value === undefined ? "NA" : `${Number(value).toFixed(1)} MB`;
+}
+
+function fmtRSS(kib) {
+  return Number.isFinite(kib) ? `${(kib / 1024).toFixed(1)} MiB` : "NA";
 }
 
 function durationBucket(value) {
