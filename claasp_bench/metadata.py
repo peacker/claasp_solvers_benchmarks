@@ -29,6 +29,10 @@ def machine_metadata() -> dict:
     }
 
 
+BARE_METAL_RUNNER = "bare_metal"
+BARE_METAL_PLATFORM = "AMD EPYC 7763 bare metal"
+
+
 STAGED_SIZES = {
     "CRAFT": {"block_bit_size": 64, "key_bit_size": 128, "tweak_bit_size": 64},
     "Midori": {"block_bit_size": 64, "key_bit_size": 128},
@@ -39,17 +43,40 @@ STAGED_SIZES = {
 CAMPAIGNS = {
     "historical": "craft08_baseline",
     "pilot": "pilot",
-    "epyc2_followup": "epyc2_followup",
     "maxsat_primary": "maxsat_primary",
     "maxsat_overnight": "maxsat_overnight",
 }
 
 
-def annotate_epyc2(record: dict) -> dict:
+def annotate_bare_metal(record: dict) -> dict:
     """Fill reporting fields without changing the stable run or model identifiers."""
     source = record["provenance"]["source_case"]
     tier = "smoke" if source == "craft-08" else "extended"
+    execution = record["execution"]
+    host = execution.get("host")
+    original_runner = execution.get("runner")
+    old_prefix = host if host and host == original_runner else None
+    execution["runner"] = BARE_METAL_RUNNER
+    execution["host"] = BARE_METAL_PLATFORM
+    if execution.get("machine"):
+        execution["machine"] = {**execution["machine"], "node": BARE_METAL_PLATFORM}
+
     record.setdefault("campaign", CAMPAIGNS.get(record["tier"], record["tier"]))
+    if old_prefix:
+        if record["campaign"] == f"{old_prefix}_followup":
+            record["campaign"] = "bare_metal_followup"
+        protocol = execution.get("protocol", "")
+        if protocol.startswith(f"{old_prefix}-"):
+            execution["protocol"] = "bare-metal" + protocol[len(old_prefix):]
+        date_source = record.get("run_date_source", "")
+        if date_source.lower().startswith(f"{old_prefix.lower()} "):
+            record["run_date_source"] = "Bare-metal" + date_source[len(old_prefix):]
+    if host and host != BARE_METAL_PLATFORM:
+        # Native errors may contain a hostname from the solver or the launcher.
+        private_host = re.compile(rf"(?<![\w-]){re.escape(host)}(?![\w-])", re.IGNORECASE)
+        for section in (record, record.get("verification", {})):
+            if isinstance(section.get("error"), str):
+                section["error"] = private_host.sub(BARE_METAL_PLATFORM, section["error"])
     record["tier"] = tier
     parameters = record["parameters"]
     for key, size in STAGED_SIZES.get(record["primitive"], {}).items():
@@ -67,7 +94,6 @@ def annotate_epyc2(record: dict) -> dict:
     sizes = [f"{prefix}{parameters[key]}" for key, prefix in (
         ("number_of_rounds", "r"), ("block_bit_size", "b"), ("key_bit_size", "k"),
         ("state_bit_size", "s"), ("weight_limit", "w")) if key in parameters]
-    execution = record["execution"]
     solver = execution["solver"].replace("-", "_")
     record["benchmark_name"] = "_".join(
         [tier, primitive, analysis, task, "".join(sizes) or source.replace("-", "_"),

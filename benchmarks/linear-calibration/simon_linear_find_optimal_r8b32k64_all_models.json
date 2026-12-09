@@ -1,0 +1,38 @@
+{
+  "id": "linear_calibration_02_simon-32-64-linear-08r",
+  "tier": "extended",
+  "primitive": "SIMON-32/64",
+  "primitive_family": "Feistel",
+  "goal": "minimize_trail_weight",
+  "analysis": "linear",
+  "parameters": {
+    "variant": "simon-32-64",
+    "number_of_rounds": 8,
+    "construction": "Feistel",
+    "nonlinear_operations": [
+      "and"
+    ],
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "weight_definition": "negative_log2_absolute_correlation",
+    "block_bit_size": 32,
+    "key_bit_size": 64,
+    "fixed_inputs": {
+      "key": 0
+    }
+  },
+  "execution": {
+    "runner": "bare_metal",
+    "solver": "explicit",
+    "kind": "staged_model",
+    "timeout_seconds": 120,
+    "num_threads": 1,
+    "seed": 1,
+    "source_case": "simon-32-64-linear-08r",
+    "engines": [
+      "gurobi",
+      "open-wbo"
+    ]
+  },
+  "campaign": "linear_calibration"
+}

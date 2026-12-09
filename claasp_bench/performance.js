@@ -16,7 +16,7 @@ const dashboardTasks = {
     label: "Decide a weight threshold",
     metric: "Time to return a verified feasible trail or report infeasibility at the specified weight limit",
     timeLabel: "Decision time",
-    scope: "epyc2_followup",
+    scope: "bare_metal_followup",
   },
   find_one_trail: {
     label: "Find one trail (archive)",

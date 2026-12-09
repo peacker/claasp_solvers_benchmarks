@@ -1,0 +1,41 @@
+{
+  "id": "linear_calibration_12_des-linear-05r-w08",
+  "tier": "extended",
+  "primitive": "DES",
+  "primitive_family": "Feistel",
+  "goal": "decide_weight_threshold",
+  "analysis": "linear",
+  "parameters": {
+    "variant": "des",
+    "number_of_rounds": 5,
+    "construction": "Feistel",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "weight_definition": "negative_log2_absolute_correlation",
+    "block_bit_size": 64,
+    "key_bit_size": 56,
+    "key_input_bit_size": 64,
+    "fixed_inputs": {
+      "key": 0
+    },
+    "weight_limit": 8
+  },
+  "execution": {
+    "runner": "bare_metal",
+    "solver": "explicit",
+    "kind": "staged_model",
+    "timeout_seconds": 120,
+    "num_threads": 1,
+    "seed": 1,
+    "source_case": "des-linear-05r-w08",
+    "engines": [
+      "gurobi",
+      "kissat"
+    ],
+    "weight_limit": 8
+  },
+  "campaign": "linear_calibration"
+}

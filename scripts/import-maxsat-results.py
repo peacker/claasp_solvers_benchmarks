@@ -1,10 +1,10 @@
-"""Audit and import EPYC2 one-core MaxSAT snapshots into the dashboard."""
+"""Audit and import AMD EPYC 7763 bare metal one-core MaxSAT snapshots into the dashboard."""
 
 import argparse
 from collections import defaultdict
 from pathlib import Path
 
-from claasp_bench.metadata import annotate_epyc2
+from claasp_bench.metadata import BARE_METAL_RUNNER, annotate_bare_metal
 from claasp_bench.loader import load_benchmarks
 from claasp_bench.results import append_jsonl, load_result_records
 
@@ -17,7 +17,7 @@ def check(condition, detail):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path, help="directory with primary/ and extension/ results")
-    parser.add_argument("checksums", type=Path, help="EPYC2 MODEL-SHA256SUMS")
+    parser.add_argument("checksums", type=Path, help="AMD EPYC 7763 bare metal MODEL-SHA256SUMS")
     parser.add_argument("--cpu", type=int, required=True)
     args = parser.parse_args()
 
@@ -49,7 +49,9 @@ def main():
             key = (case.id, run["solver"], run["repeat"])
             check(key not in seen and run["solver"] in case.execution.task["engines"], f"invalid trial {key}")
             seen.add(key)
-            check(row["claasp"]["revision"] == pin and run["runner"] == "epyc2", f"invalid provenance for {key}")
+            legacy_native = run.get("host") and run["runner"] == run["host"]
+            check(row["claasp"]["revision"] == pin and (run["runner"] == BARE_METAL_RUNNER or legacy_native),
+                  f"invalid provenance for {key}")
             check(run["num_threads"] == 1 and run["affinity"] == [args.cpu]
                   and run["timeout_seconds"] == 300, f"unexpected compute budget for {key}")
             source = case.execution.task["source_case"]
@@ -60,12 +62,12 @@ def main():
                 check(witness and witness["valid"] and abs(witness["objective"] - verify["lower_bound"]) <= 1e-6,
                       f"invalid optimum for {key}")
                 objectives[source].add(witness["objective"])
-            run["protocol"] = "epyc2-v5-maxsat-300s"
+            run["protocol"] = "bare-metal-v5-maxsat-300s"
             prior = existing.get(key, {})
             if not run.get("machine") and prior.get("execution", {}).get("machine"):
                 run["machine"] = prior["execution"]["machine"]
-            annotate_epyc2(row)
-        updates[published / f"epyc2-maxsat-{name}-v5.jsonl"] = records
+            annotate_bare_metal(row)
+        updates[published / f"bare-metal-maxsat-{name}-v5.jsonl"] = records
 
     check(all(len(values) == 1 for values in objectives.values()), "conflicting verified optimum claims")
     for destination, records in updates.items():

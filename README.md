@@ -10,7 +10,7 @@ Each benchmark encodes a cryptanalytic challenge (XOR differential/linear trail 
 
 ## Benchmark taxonomy
 
-Each manifest identifies a task (`goal`), cryptanalytic property (`analysis`), primitive, and instance conditions (`parameters`). For the EPYC2 pilot, the manifest specifies the round construction, nonlinear operations, free endpoints, nonzero input condition, key-difference assumption, and any weight limit. An SPN or Feistel construction can be filtered independently of its nonlinear operation and of the primitive family.
+Each manifest identifies a task (`goal`), cryptanalytic property (`analysis`), primitive, and instance conditions (`parameters`). For the bare-metal pilot, the manifest specifies the round construction, nonlinear operations, free endpoints, nonzero input condition, key-difference assumption, and any weight limit. An SPN or Feistel construction can be filtered independently of its nonlinear operation and of the primitive family.
 
 | Pilot task | Completion |
 |---|---|
@@ -80,7 +80,7 @@ Create a JSON file in the appropriate tier directory:
 
 - `benchmarks/smoke/` — legacy Docker smoke cases
 - `benchmarks/extended/` — legacy Docker extended cases
-- `benchmarks/pilot/` — native EPYC2 calibration cases
+- `benchmarks/pilot/` — native bare-metal calibration cases
 - `benchmarks/fixtures/` — deterministic synthetic fixtures (no Docker, used for validation)
 
 ### Example: Speck differential find-one, all solver families
@@ -117,7 +117,7 @@ Create `benchmarks/smoke/speck_differential_find_one_r3b32k64_all_models.json`:
 }
 ```
 
-CI validates the manifest, runs fixture checks, and previews the dashboard. Timed v5 benchmarks are dispatched separately on EPYC2.
+CI validates the manifest, runs fixture checks, and previews the dashboard. Timed v5 benchmarks are run separately on an AMD EPYC 7763 bare-metal server.
 
 ### Validation
 
@@ -158,27 +158,27 @@ python -m claasp_bench site results --output _site
 
 ---
 
-## CLAASP v5 and EPYC2
+## CLAASP v5 on bare metal
 
-[CLAASP_REVISION](CLAASP_REVISION) pins the CLAASP 5.0.0rc1 source used to export the staged EPYC2 models. The native runner checks the revision recorded in the staging plan and verifies model file checksums before solving. The older Docker worker calls legacy CLAASP APIs. Its smoke and extended manifests remain available for legacy runs.
+[CLAASP_REVISION](CLAASP_REVISION) pins the CLAASP 5.0.0rc1 source used to export the staged models for the bare-metal runner. The native runner checks the revision recorded in the staging plan and verifies model file checksums before solving. The older Docker worker calls legacy CLAASP APIs. Its smoke and extended manifests remain available for legacy runs.
 
-On EPYC2, use a sibling checkout of this harness and the prepared `suite-v1` directory. Add the staging tools and Python packages to `PYTHONPATH`. RC2 uses `python-sat==1.8.dev24` with Glucose 3.
+On the bare-metal server, use a sibling checkout of this harness and the prepared `suite-v1` directory. Add the staging tools and Python packages to `PYTHONPATH`. RC2 uses `python-sat==1.8.dev24` with Glucose 3.
 
 ```sh
 export PYTHONPATH="$PWD:$PWD/../suite-v1:$PWD/../suite-v1/solvers/python:$PWD/../suite-v1/solvers/pilot-python"
-python3 -m claasp_bench.epyc2 benchmarks/pilot \
+python3 -m claasp_bench.bare_metal benchmarks/pilot \
   --root ../suite-v1 --output ../suite-v1/runs/pilot-v5 --dry-run
-python3 -m claasp_bench.epyc2 benchmarks/pilot \
+python3 -m claasp_bench.bare_metal benchmarks/pilot \
   --root ../suite-v1 --output ../suite-v1/runs/pilot-v5
 ```
 
-To keep the full campaign running after disconnecting, start `scripts/run-epyc2-campaign.sh STAGED_ROOT OUTPUT_ROOT` in a detached terminal on EPYC2. It saves separate pilot and follow-up result sets.
+To keep the full campaign running after disconnecting, start `scripts/run-bare-metal-campaign.sh STAGED_ROOT OUTPUT_ROOT` in a detached terminal on the server. It saves separate pilot and follow-up result sets.
 
-The pilot uses 10 cases, one physical core, and 300 seconds per solver. Completed runs are resumable from per-trial records. For the follow-up, `python3 -m claasp_bench.epyc2_followup` selects one conclusive case per task, analysis, and decision outcome, favoring cases completed by multiple solver families in 5–120 seconds. These are calibration follow-ups and should be reported separately from independent evaluation cases. The follow-up can request 1, 8, and 32 cores with three trials per configuration. Gurobi is capped at eight threads on EPYC2, and the RC2 configuration uses one core.
+The pilot uses 10 cases, one physical core, and 300 seconds per solver. Completed runs are resumable from per-trial records. For the follow-up, `python3 -m claasp_bench.bare_metal_followup` selects one conclusive case per task, analysis, and decision outcome, favoring cases completed by multiple solver families in 5–120 seconds. These are calibration follow-ups and should be reported separately from independent evaluation cases. The follow-up can request 1, 8, and 32 cores with three trials per configuration. Gurobi is capped at eight threads on this server, and the RC2 configuration uses one core.
 
 ## Continuous benchmark site
 
-GitHub Actions validates manifests, runs fixtures and unit tests, and generates the dashboard. It consumes reviewed result bundles placed in `published-results/`, checking the CLAASP revision and runner before rendering. Fixture records provide a preview before the first reviewed v5 bundle is published. EPYC2 runs independently of inbound GitHub access.
+GitHub Actions validates manifests, runs fixtures and unit tests, and generates the dashboard. It consumes reviewed result bundles placed in `published-results/`, checking the CLAASP revision and runner before rendering. Fixture records provide a preview before the first reviewed v5 bundle is published. The server runs benchmarks independently of inbound GitHub access. Published results use the platform label “AMD EPYC 7763 bare metal”.
 
 ## Result schema
 
@@ -197,6 +197,37 @@ Each result record contains:
 
 Missing fields are reported as `NA` in the dashboard and Markdown report.
 
+## Bare-metal linear calibration
+
+The manifests in `benchmarks/linear-calibration/` run serially on one core
+with one trial and a 120-second solver cap. The cases progress through three
+round counts for PRESENT-80, SIMON-32/64, Ascon, and DES. Inputs must have a
+nonzero mask and both endpoint masks are free. Block ciphers use a fixed
+all-zero key value.
+
+PRESENT, SIMON, and Ascon compare Gurobi 11 with Open-WBO on minimum linear
+trail weight. The objective uses the negative base-2 logarithm of absolute
+correlation. DES compares Gurobi and Kissat on weight-at-most-8 decisions
+using CLAASP's exact rational correlation product. These DES cases report a
+witness weight when SAT and do not report an optimum or optimization bound.
+
+Export from the checkout named by `CLAASP_REVISION`:
+
+```sh
+PYTHONPATH=/path/to/pinned/claasp/src python3 -m claasp_bench.linear_calibration \
+  benchmarks/linear-calibration /path/to/staging \
+  --claasp-revision "$(cat CLAASP_REVISION)" --kissat /path/to/kissat
+```
+
+The exporter checks the clause-to-LP and clause-to-MiniZinc translations,
+writes hashes for the staged models, and can smoke-check the CNF witnesses.
+On the server, the staging directory contains the pinned CLAASP source under
+`src/` and links to the existing suite's `solvers/` and `run-plan.json`.
+Use `scripts/run-bare-metal-linear-calibration.sh STAGED_ROOT SUITE_ROOT MIPLIB_PROGRESS_JSON`
+to check the MIPLIB completion gate, dry-run the manifests, and start
+calibration. Any returned witness is checked against the exported model
+and replayed against CLAASP's component semantics outside the solver timer.
+
 ## MaxSAT tools image
 
 `scripts/build-maxsat-image.sh` builds `claasp-bench-maxsat:mse2026-amd64`.
@@ -207,7 +238,7 @@ Linux x86-64 executables. Set `MAXSAT_BASE_IMAGE` to layer the tools onto an
 existing Linux AMD64 CLAASP image. The default standalone image uses the same
 Ubuntu base revision as the pinned CLAASP v5 image.
 
-To stage these binaries for the native runner on EPYC2:
+To stage these binaries for the native bare-metal runner:
 
 ```sh
 mkdir -p suite-v1/solvers/maxsat/bin
@@ -228,7 +259,7 @@ The executable archives and corresponding source are available from the
 [MaxSAT Evaluation 2026 artifact](https://zenodo.org/records/21358014).
 
 The dashboard's **CLAASP Version** filter includes the archived GitHub-hosted
-v3.2.0 runs and the pinned EPYC2 runs. The archived export records the version
+v3.2.0 runs and the pinned bare-metal runs. The archived export records the version
 and has no source commit, so its revision is shown as **Not recorded**.
 The **CLAASP Revision** checkbox under **Columns** only shows or hides the
 revision column. Use the filters above the tabs to select results.
@@ -244,7 +275,7 @@ and leaves Gurobi's single-use license available to that campaign.
 
 With all models staged and a native smoke launcher that supports
 `cpu_start`, run `scripts/run-maxsat-overnight.sh STAGED_ROOT OUTPUT_ROOT CPU`
-in a detached EPYC2 terminal. It completes a first pass before attempting
+in a detached terminal on the server. It completes a first pass before attempting
 repeats and reserves a full 300-second budget before each new trial. The
 dashboard's **Source Case** filter finds results for the same staged model
 across the original pilot, follow-up, and one-core MaxSAT comparison.
@@ -307,7 +338,7 @@ environment, `Catalogue().solvers(view="both")` shows the supported drivers
 and local availability. An installed executable still needs a compatible
 driver to be callable through that API.
 
-The EPYC2 timings use staged CLAASP v5 exports and native benchmark
+The bare-metal timings use staged CLAASP v5 exports and native benchmark
 adapters. The four MaxSAT binaries are provided by the benchmark's
 separate solver image and are run by this harness alongside RC2. The
 harness converts the shared CNF and objective into weighted CNF and

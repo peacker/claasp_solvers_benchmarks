@@ -42,7 +42,7 @@ TAXONOMY = {
     # execution fields
     "runner": [
         "docker",
-        "epyc2",
+        "bare_metal",
         "synthetic",
     ],
     "kind": [
@@ -82,6 +82,7 @@ PRIMITIVES = [
     "AES-256",
     "Ascon",
     "CRAFT",
+    "DES",
     "Midori",
     "Keccak-800",
     "Gimli",
