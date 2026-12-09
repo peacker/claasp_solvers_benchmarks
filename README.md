@@ -317,6 +317,14 @@ outcomes and durations for computing coverage. Archived lowest-weight runs
 with SAT status remain available in **Full Database**.
 
 **Full Database** has Default, Timing, and Provenance column presets.
+Timing and Case trial details show process peak RSS and sampled portfolio
+peak RSS in MiB when the run logged them. GNU time measures the peak RSS
+of a process and its threads. The portfolio metric is the largest sampled
+sum of resident memory across concurrent workers. It can miss short peaks
+and count shared pages in multiple workers. For a one-worker portfolio,
+the dashboard uses the measured process peak. Archived memory values
+retain their existing source and units in the Legacy memory column.
+
 Revision and version are filters above all three tabs. The checkbox in
 Columns controls only whether that field appears in the database table.
 
