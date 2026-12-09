@@ -46,12 +46,15 @@ HTML = """<!doctype html>
       </details>
     </section>
     <section id="dashboard-panel" class="tab-panel active">
-      <h2>Minimum-weight optimization</h2>
+      <h2>Compare solver performance</h2>
+      <div id="profile-task-controls">
+        <label>Benchmark task<select id="profile-task"></select></label>
+      </div>
       <div class="profile-views" role="group" aria-label="Comparison view">
         <button id="profile-case-tab" type="button" aria-pressed="true">Case</button>
         <button id="profile-across-tab" type="button" aria-pressed="false">Across cases</button>
       </div>
-      <p class="dashboard-explanation">Time to prove the minimum weight. Use the filters above to select the comparison panel. Status and duration filters apply to the other tabs.</p>
+      <p class="dashboard-explanation" id="profile-explanation"></p>
       <div id="profile-controls"></div>
       <div id="profile-content" aria-live="polite"></div>
     </section>
@@ -335,7 +338,7 @@ th, td {
 .dashboard-explanation, .profile-detail, .profile-note { color: #57606f; font-size: 13px; }
 .dashboard-explanation { max-width: 80ch; }
 #profile-controls { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
-#profile-controls label { width: min(100%, 34rem); }
+#profile-controls label, #profile-task-controls label { display: block; width: min(100%, 34rem); }
 .profile-plot { background: white; border: 1px solid #dfe4ea; border-radius: 8px; padding: 12px; }
 .profile-note { margin: 10px 0; }
 .case-series { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); align-items: center; gap: 8px; padding-block: 4px; }
@@ -354,7 +357,7 @@ th, td {
 .profile-detail { min-height: 1.4em; overflow-wrap: anywhere; }
 .profile-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .profile-legend label { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; font-weight: 500; }
-.profile-key { width: 18px; border-top: 3px solid var(--series-color); }
+.profile-key { flex: none; }
 .profile-chart { display: block; width: 100%; height: auto; }
 .profile-chart text { font-family: inherit; fill: #495667; }
 @media (max-width: 600px) {
@@ -855,7 +858,7 @@ function updateToggleText(field) {
 function filteredResults(forDashboard = false) {
   return allResults.filter(record =>
     dimensions.every(([field, , getter]) => {
-      if (forDashboard && ["status", "duration"].includes(field)) return true;
+      if (forDashboard && ["goal", "status", "duration"].includes(field)) return true;
       const state = filterState.get(field);
       if (!state || state.size === 0) return true;
       return state.has(getter(record));

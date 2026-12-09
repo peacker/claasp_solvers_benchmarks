@@ -1,6 +1,38 @@
-/* Minimum-weight comparisons for the Dashboard tab. */
+/* Task-specific solver comparisons for the Dashboard tab. */
+const dashboardTasks = {
+  minimize_trail_weight: {
+    label: "Minimum trail weight",
+    metric: "Time to prove the minimum trail weight",
+    timeLabel: "Proof time",
+    scope: "matched_maxsat",
+  },
+  minimize_active_sboxes: {
+    label: "Minimum active S-boxes",
+    metric: "Time to prove the minimum active S-box count",
+    timeLabel: "Proof time",
+    scope: "matched_maxsat",
+  },
+  decide_weight_threshold: {
+    label: "Decide a weight threshold",
+    metric: "Time to return a verified feasible trail or report infeasibility at the specified weight limit",
+    timeLabel: "Decision time",
+    scope: "epyc2_followup",
+  },
+  find_one_trail: {
+    label: "Find one trail (archive)",
+    metric: "End-to-end time for CLAASP v3.2.0 to report a trail. The archive records solver-reported results",
+    timeLabel: "Wall time",
+  },
+  enumerate_trails: {
+    label: "Enumerate fixed-weight trails (archive)",
+    metric: "End-to-end time for CLAASP v3.2.0 to return its enumeration result. The archive records counts from the solver API without independent checks of completeness",
+    timeLabel: "Wall time",
+  },
+};
+const optimizationGoals = new Set(["minimize_trail_weight", "minimize_active_sboxes"]);
 const profileState = {
-  view: "case", caseKey: "", scope: "matched_maxsat", hidden: new Set(), records: [],
+  task: "minimize_trail_weight", view: "case", caseKey: "", scopes: new Map(), panels: new Map(),
+  hidden: new Set(), records: [],
 };
 const profileColors = ["#126b83", "#a44b12", "#5843a6", "#216c42", "#a02c66", "#555c6e"];
 const profileDashes = ["", "7 4", "2 3", "10 4 2 4", "12 5", "5 3 2 3"];
@@ -9,25 +41,55 @@ function performanceVersion(record) {
   return record.solver_output?.solver_version || record.solver?.version || "Not recorded";
 }
 
-function minimumWeightRecord(record) {
-  return record.execution.runner !== "synthetic" && record.goal === "minimize_trail_weight";
-}
-
 function performanceSolverKey(record) {
   return JSON.stringify([record.execution.solver, record.model_family || "Unknown model", performanceVersion(record)]);
 }
 
-function proofSeconds(record) {
-  const seconds = record.timing.proof_time_seconds ?? record.timing.wall_time_seconds;
-  if (record.status !== "optimum" || !Number.isFinite(seconds) || seconds < 0) return Infinity;
-  if (record.execution.runner === "epyc2") {
-    const verification = record.verification;
-    if (!verification?.witness?.valid || !Number.isFinite(verification.witness.objective) ||
+function conclusiveResult(record) {
+  const verification = record.verification;
+  const witness = verification?.witness;
+  const timing = record.timing;
+  let seconds;
+  let result;
+  if (optimizationGoals.has(record.goal)) {
+    if (record.status !== "optimum" || !witness?.valid || !Number.isFinite(witness.objective) ||
         !Number.isFinite(verification.lower_bound) ||
-        Math.abs(verification.witness.objective - verification.lower_bound) > 1e-6) return Infinity;
+        Math.abs(witness.objective - verification.lower_bound) > 1e-6) return null;
+    seconds = timing.proof_time_seconds ?? timing.wall_time_seconds;
+    result = {label: "Verified optimum", answer: "optimum", value: witness.objective};
+  } else if (record.goal === "decide_weight_threshold") {
+    const limit = record.parameters?.weight_limit;
+    if (record.status === "sat" && witness?.valid && Number.isFinite(witness.objective) &&
+        Number.isFinite(limit) && witness.objective <= limit + 1e-6) {
+      seconds = timing.time_to_first_solution_seconds ?? timing.wall_time_seconds;
+      result = {label: "Verified feasible trail", answer: "sat"};
+    }
+    if (record.status === "unsat" && verification?.solver_status === "infeasible") {
+      seconds = timing.proof_time_seconds ?? timing.wall_time_seconds;
+      result = {label: "Solver reported infeasible", answer: "unsat"};
+    }
+  } else if (record.execution.runner === "docker") {
+    const output = record.solver_output;
+    seconds = timing.wall_time_seconds;
+    if (record.goal === "find_one_trail" && record.status === "sat" && output?.status === "SATISFIABLE") {
+      result = {label: "Reported trail", answer: "sat"};
+    }
+    if (record.goal === "enumerate_trails" && Number.isFinite(timing.enumeration_time_seconds)) {
+      const count = output?.enumerated_trails;
+      const fixedWeight = output?.fixed_weight;
+      const validCount = Number.isSafeInteger(count) && count >= 0 && fixedWeight === record.parameters?.weight;
+      const returned = record.status === "sat" && count > 0 && output.first_solution?.status === "SATISFIABLE";
+      if (validCount && (returned || (record.status === "unsat" && count === 0))) {
+        result = {label: "Enumeration returned", answer: "count", value: count};
+      }
+    }
   }
-  // The profile uses a positive floor for times recorded as zero.
-  return Math.max(0.001, seconds);
+  if (!result || !Number.isFinite(seconds) || seconds < 0) return null;
+  return {...result, seconds: Math.max(0.001, seconds)};
+}
+
+function resultSeconds(record) {
+  return conclusiveResult(record)?.seconds ?? Infinity;
 }
 
 function performanceCap(record) {
@@ -55,7 +117,7 @@ function solverGroups(records) {
 }
 
 function profileMedian(records) {
-  return median(records.map(proofSeconds));
+  return median(records.map(resultSeconds));
 }
 
 function comparisonPanel(records) {
@@ -65,14 +127,15 @@ function comparisonPanel(records) {
   for (const rows of cases.values()) {
     const bySolver = solverGroups(rows);
     if (bySolver.size !== solvers.size || solvers.size < 2) continue;
-    const repeats = [...bySolver.values()].map(trials => trials.map(row => row.execution.repeat ?? 0)
-      .sort((a, b) => a - b).join(","));
-    if (new Set(repeats).size !== 1) continue;
-    if (rows.some(row => !["optimum", "timeout"].includes(row.status) ||
-                         (row.status === "optimum" && !Number.isFinite(proofSeconds(row))))) continue;
-    const objectives = rows.filter(row => row.status === "optimum")
-      .map(row => row.verification?.witness?.objective).filter(Number.isFinite);
-    if (Math.max(...objectives) - Math.min(...objectives) > 1e-6) continue;
+    const repeats = [...bySolver.values()].map(trials => trials.map(row => row.execution.repeat ?? 0));
+    if (repeats.some(ids => new Set(ids).size !== ids.length)) continue;
+    if (new Set(repeats.map(ids => ids.sort((a, b) => a - b).join(","))).size !== 1) continue;
+    const results = rows.map(conclusiveResult);
+    if (rows.some((row, i) => row.status !== "timeout" && !results[i])) continue;
+    const completed = results.filter(Boolean);
+    if (new Set(completed.map(result => result.answer)).size > 1) continue;
+    const values = completed.map(result => result.value).filter(Number.isFinite);
+    if (Math.max(...values) - Math.min(...values) > 1e-6) continue;
     const model = rows[0];
     const times = new Map([...bySolver].map(([key, trials]) => [key, profileMedian(trials)]));
     matched.push({
@@ -140,8 +203,10 @@ function caseDetails(record) {
   const witness = record.verification?.witness;
   const bound = record.verification?.lower_bound;
   const label = `${performanceSolverLabel(performanceSolverKey(record))} · trial ${record.execution.repeat ?? 1}`;
-  const details = [record.status === "optimum" ? "Verified optimum" : readableCategory(record.status)];
-  if (Number.isFinite(proofSeconds(record))) details.push(fmtSeconds(proofSeconds(record)));
+  const result = conclusiveResult(record);
+  const details = [result?.label ?? readableCategory(record.status)];
+  if (result) details.push(fmtSeconds(result.seconds));
+  if (result?.answer === "count") details.push(`${result.value} reported trails`);
   if (record.status === "timeout" && Number.isFinite(performanceCap(record))) details.push(`cap ${performanceCap(record)} s`);
   if (witness?.valid && Number.isFinite(witness.objective)) details.push(`objective ${witness.objective}`);
   if (Number.isFinite(bound)) details.push(`bound ${bound}`);
@@ -155,7 +220,7 @@ function renderPerformanceCase(container, rows) {
   const bySolver = solverGroups(rows);
   const sorted = [...bySolver.entries()].sort((a,b) =>
     profileMedian(a[1]) - profileMedian(b[1]) || performanceSolverLabel(a[0]).localeCompare(performanceSolverLabel(b[0])));
-  const complete = rows.map(proofSeconds).filter(Number.isFinite);
+  const complete = rows.map(resultSeconds).filter(Number.isFinite);
   const timeouts = rows.filter(row => row.status === "timeout").map(performanceCap).filter(Number.isFinite);
   const upper = Math.max(0.001, ...complete, ...timeouts);
   const lower = Math.max(0.001, Math.min(...complete, upper));
@@ -166,15 +231,15 @@ function renderPerformanceCase(container, rows) {
   const ticks = log
     ? Array.from({length: Math.round(Math.log10(max/min)) + 1}, (_, i) => min * 10**i)
     : [0, max/4, max/2, 3*max/4, max];
-  const statusLegend = "Dots show proofs, squares show timeouts at the cap, and ticks show trial medians. Select a mark for its result.";
+  const statusLegend = "Dots show completed results, squares show timeouts at the cap, and ticks show finite trial medians. Select a mark for its result.";
   container.innerHTML = `<p class="profile-note">${escapeHtml(settings)}</p><p class="profile-note">${statusLegend}</p><div class="profile-plot">
-    <div class="case-series"><span class="case-axis-label">Proof time · ${log ? "log scale" : "seconds"}</span><div class="case-track case-axis">
+    <div class="case-series"><span class="case-axis-label">${escapeHtml(dashboardTasks[first.goal].timeLabel)} · ${log ? "log scale" : "seconds"}</span><div class="case-track case-axis">
       ${ticks.map(t => `<span class="case-tick" style="left:${position(t)}%">${escapeHtml(Number(t.toPrecision(3)) + " s")}</span>`).join("")}</div></div>
     ${sorted.map(([key, trials]) => {
       const medianTime = profileMedian(trials);
-      const count = trials.filter(row => Number.isFinite(proofSeconds(row))).length;
+      const count = trials.filter(row => Number.isFinite(resultSeconds(row))).length;
       const marks = trials.map((row, index) => {
-        const time = proofSeconds(row);
+        const time = resultSeconds(row);
         const kind = Number.isFinite(time) ? "proof" : row.status === "timeout" && Number.isFinite(performanceCap(row)) ? "timeout" : "other";
         if (kind === "other") return "";
         const value = kind === "proof" ? time : performanceCap(row);
@@ -182,9 +247,11 @@ function renderPerformanceCase(container, rows) {
         const vertical = 8 + 28 * ((index + 0.5) / trials.length);
         return `<button type="button" class="case-mark" data-kind="${kind}" data-detail="${description}" aria-label="${description}" title="${description}" style="left:${position(value)}%;top:${vertical}px"></button>`;
       }).join("");
+      const otherStatuses = [...new Set(trials.filter(row => row.status !== "timeout" && !conclusiveResult(row))
+        .map(row => `unranked ${readableCategory(row.status).toLowerCase()}`))];
       return `<div class="case-series"><span class="case-title">${escapeHtml(performanceSolverLabel(key))}
-        <small>${count}/${trials.length} proofs${Number.isFinite(medianTime) ? ` · median ${fmtSeconds(medianTime)}` : ""}
-        ${trials.some(row => row.status !== "timeout" && !Number.isFinite(proofSeconds(row))) ? " · other outcomes recorded" : ""}</small></span>
+        <small>${count}/${trials.length} complete${Number.isFinite(medianTime) ? ` · median ${fmtSeconds(medianTime)}` : ""}
+        ${otherStatuses.length ? ` · ${escapeHtml(otherStatuses.join(", "))}` : ""}</small></span>
         <div class="case-track">${Number.isFinite(medianTime) ? `<span class="case-median" style="left:${position(medianTime)}%"></span>` : ""}${marks}</div></div>`;
     }).join("")}
     </div><p class="profile-detail" id="case-proof-detail"></p>`;
@@ -231,22 +298,21 @@ function renderProfileChart(container, profiles) {
     const description = `${performanceSolverLabel(profile.key)} · ${percentProfile(profile.wins)} fastest · ${percentProfile(profile.near)} within 2× · ${percentProfile(profile.coverage)} complete`;
     marks += `<path d="${path}" fill="none" stroke="${color}" stroke-width="2.5" stroke-dasharray="${dash}"><title>${escapeHtml(description)}</title></path>`;
   });
-  container.innerHTML = `<svg class="profile-chart" viewBox="0 0 ${width} 229" role="img" aria-label="Performance profiles showing the share of matched cases proved within a factor of the fastest solver">${marks}</svg>`;
+  container.innerHTML = `<svg class="profile-chart" viewBox="0 0 ${width} 229" role="img" aria-label="Performance profiles showing the share of matched cases completed within a factor of the fastest solver">${marks}</svg>`;
 }
 
-function renderPerformanceAcross(container, records) {
-  const {matched, total, profiles} = comparisonPanel(records);
+function renderPerformanceAcross(container, {matched, total, profiles}) {
   if (!matched.length) {
-    container.innerHTML = `<p class="profile-note">No common panel across ${total} case settings. Select a narrower campaign or fewer solver versions.</p>`;
+    container.innerHTML = `<p class="profile-note">No matched comparison across ${total} case settings. Try a narrower campaign or different solvers.</p>`;
     return;
   }
   const leaders = profiles.filter(p => compareProfileScores(p, profiles[0]) === 0);
-  const lead = profiles[0].coverage ? `<strong>${escapeHtml(leaders.map(p=>performanceSolverLabel(p.key)).join(", "))}</strong>${leaders.length === 1 ? " leads" : " tie for the lead"} by completion, then share within 2×, then fastest share.` : "No solver proved an optimum in a majority of trials on a matched case.";
+  const lead = profiles[0].coverage ? `<strong>${escapeHtml(leaders.map(p=>performanceSolverLabel(p.key)).join(", "))}</strong>${leaders.length === 1 ? " leads" : " tie for the lead"} by completion, then share within 2×, then fastest share.` : "No solver has a finite trial median on a matched case.";
   container.innerHTML = `<p class="profile-note">${lead} <strong>${matched.length}</strong> of ${total} case settings matched.</p>
     <div class="profile-plot"><div id="profile-chart-holder"></div></div>
-    <p class="profile-note">Equal weight per primitive family, primitive, and instance within that hierarchy. A case needs the same recorded trials for every selected solver version. Timeouts count as unfinished. A case time is the trial median, with unfinished trials treated as infinite. Zero-second readings use a 1 ms floor.</p>
+    <p class="profile-note">Equal weight per primitive family, primitive, and instance within that hierarchy. A case needs matching trial IDs for every solver in the panel. Contradictory answers, incompatible counts, and errors are excluded. Timeouts count as unfinished. A case time is the trial median, with unfinished trials treated as infinite. Zero-second readings use a 1 ms floor.</p>
     <div class="profile-legend" aria-label="Show or hide profile lines">${profiles.map((p,index) =>
-      `<label><input type="checkbox" data-profile-index="${index}" ${profileState.hidden.has(p.key) ? "" : "checked"}><span class="profile-key" style="--series-color:${profileColors[index%profileColors.length]}"></span>
+      `<label><input type="checkbox" data-profile-index="${index}" ${profileState.hidden.has(p.key) ? "" : "checked"}><svg class="profile-key" width="18" height="8" aria-hidden="true"><path d="M0 4H18" stroke="${profileColors[index % profileColors.length]}" stroke-width="3" stroke-dasharray="${profileDashes[index % profileDashes.length]}"/></svg>
       <span>${escapeHtml(performanceSolverLabel(p.key))} · ${percentProfile(p.wins)} fastest · ${percentProfile(p.near)} within 2× · ${percentProfile(p.coverage)} complete</span></label>`).join("")}</div>`;
   const holder = container.querySelector("#profile-chart-holder");
   renderProfileChart(holder, profiles);
@@ -261,6 +327,12 @@ function renderPerformanceAcross(container, records) {
 }
 
 function buildDashboardControls() {
+  const taskSelect = document.getElementById("profile-task");
+  for (const [goal, task] of Object.entries(dashboardTasks)) taskSelect.add(new Option(task.label, goal));
+  taskSelect.addEventListener("change", () => {
+    profileState.task = taskSelect.value;
+    renderDashboard(profileState.records);
+  });
   for (const view of ["case", "across"]) {
     document.getElementById(`profile-${view}-tab`).addEventListener("click", () => {
       profileState.view = view;
@@ -274,36 +346,66 @@ function buildDashboardControls() {
   });
 }
 
+function profileSelect(container, label) {
+  const field = document.createElement("label");
+  const select = document.createElement("select");
+  field.textContent = label;
+  field.append(select);
+  container.append(field);
+  return select;
+}
+
+function matchedPanels(records) {
+  const full = comparisonPanel(records);
+  const choices = [{key: "", label: "All filtered solvers", data: full}];
+  const rosters = new Map();
+  for (const rows of caseGroups(records).values()) {
+    const keys = [...solverGroups(rows).keys()].sort();
+    if (keys.length < 2 || keys.length === full.profiles.length) continue;
+    rosters.set(JSON.stringify(keys), new Set(keys));
+  }
+  const alternatives = [];
+  for (const [key, roster] of rosters) {
+    const data = comparisonPanel(records.filter(row => roster.has(performanceSolverKey(row))));
+    if (!data.matched.length) continue;
+    const names = [...roster].map(entry => JSON.parse(entry)[0]).join(", ");
+    alternatives.push({key, label: `${data.matched.length} matched · ${names}`, data});
+  }
+  alternatives.sort((a, b) => b.data.matched.length - a.data.matched.length ||
+    b.data.profiles.length - a.data.profiles.length || a.label.localeCompare(b.label));
+  return choices.concat(alternatives);
+}
+
 function renderDashboard(records) {
   profileState.records = records;
-  const eligible = records.filter(minimumWeightRecord);
+  const goal = profileState.task;
+  const task = dashboardTasks[goal];
+  const eligible = records.filter(row => row.goal === goal && row.execution.runner !== "synthetic");
   const controls = document.getElementById("profile-controls");
   const content = document.getElementById("profile-content");
+  document.getElementById("profile-explanation").textContent =
+    `${task.metric}. Use the filters above to select benchmark settings and solvers. The Dashboard uses its own task selector and keeps all outcomes and durations.`;
+  controls.replaceChildren();
   for (const view of ["case", "across"]) {
     document.getElementById(`profile-${view}-tab`).setAttribute("aria-pressed", String(profileState.view === view));
   }
   if (!eligible.length) {
-    controls.replaceChildren();
-    const archived = records.some(row => row.execution.runner === "docker" &&
-      /find_lowest_weight$/.test(row.execution.kind || ""));
+    const archived = goal === "minimize_trail_weight" && records.some(row => row.goal === "prove_bound");
     content.innerHTML = `<p class="profile-note">${archived
       ? "Archived lowest-weight runs are available in Full Database. Returned trails in that archive have SAT status and lack the verified optimum records used here."
-      : "No minimum-weight optimization runs match these filters."}</p>`;
+      : "No runs for this task match these filters."}</p>`;
     return;
   }
-  const field = document.createElement("label");
-  const select = document.createElement("select");
-  field.textContent = profileState.view === "case" ? "Benchmark case" : "Comparison scope";
-  field.append(select);
-  controls.replaceChildren(field);
   if (profileState.view === "case") {
+    const select = profileSelect(controls, "Benchmark case");
     const cases = caseGroups(eligible);
     const options = [...cases].sort((a,b) => performanceCaseLabel(a[1]).localeCompare(performanceCaseLabel(b[1]), undefined, {numeric:true}));
     options.forEach(([key, rows]) => select.add(new Option(performanceCaseLabel(rows), key)));
     if (!cases.has(profileState.caseKey)) {
       const preferred = options.find(([, rows]) => campaign(rows[0]) === "maxsat_primary" &&
                               rows[0].provenance?.source_case === "speck-07");
-      profileState.caseKey = (preferred ?? options[0])[0];
+      const firstComplete = options.find(([, rows]) => rows.some(row => conclusiveResult(row)));
+      profileState.caseKey = (preferred ?? firstComplete ?? options[0])[0];
     }
     select.value = profileState.caseKey;
     select.addEventListener("change", () => {
@@ -313,20 +415,38 @@ function renderDashboard(records) {
     renderPerformanceCase(content, cases.get(select.value));
     return;
   }
+  const select = profileSelect(controls, "Comparison scope");
   const campaigns = [...new Set(eligible.map(campaign))].sort();
   const options = new Map([["all_campaigns", "All selected campaigns"]]);
-  if (campaigns.some(name => ["maxsat_primary", "maxsat_overnight"].includes(name))) {
+  const maxsat = new Set(["maxsat_primary", "maxsat_overnight"]);
+  if (campaigns.some(name => maxsat.has(name))) {
     options.set("matched_maxsat", "Matched MaxSAT and Innovium campaigns");
   }
   campaigns.forEach(name => options.set(name, readableCategory(name)));
   options.forEach((label, key) => select.add(new Option(label, key)));
-  if (!options.has(profileState.scope)) profileState.scope = "all_campaigns";
-  select.value = profileState.scope;
-  const scoped = () => eligible.filter(row => select.value === "all_campaigns" ||
-    (select.value === "matched_maxsat" ? ["maxsat_primary", "maxsat_overnight"].includes(campaign(row)) : campaign(row) === select.value));
+  const preferred = profileState.scopes.get(goal) ?? task.scope;
+  select.value = options.has(preferred) ? preferred : "all_campaigns";
+  const panelSelect = profileSelect(controls, "Solver panel");
+  const update = () => {
+    const scope = select.value;
+    const scoped = eligible.filter(row => scope === "all_campaigns" ||
+      (scope === "matched_maxsat" ? maxsat.has(campaign(row)) : campaign(row) === scope));
+    const choices = matchedPanels(scoped);
+    panelSelect.replaceChildren(...choices.map(choice => new Option(choice.label, choice.key)));
+    panelSelect.disabled = choices.length === 1;
+    const stateKey = JSON.stringify([goal, scope]);
+    const previous = choices.find(choice => choice.key === profileState.panels.get(stateKey));
+    const chosen = previous ?? (choices[0].data.matched.length ? choices[0] : choices[1] ?? choices[0]);
+    panelSelect.value = chosen.key;
+    panelSelect.onchange = () => {
+      profileState.panels.set(stateKey, panelSelect.value);
+      renderPerformanceAcross(content, choices.find(choice => choice.key === panelSelect.value).data);
+    };
+    renderPerformanceAcross(content, chosen.data);
+  };
   select.addEventListener("change", () => {
-    profileState.scope = select.value;
-    renderPerformanceAcross(content, scoped());
+    profileState.scopes.set(goal, select.value);
+    update();
   });
-  renderPerformanceAcross(content, scoped());
+  update();
 }

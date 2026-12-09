@@ -251,28 +251,39 @@ across the original pilot, follow-up, and one-core MaxSAT comparison.
 
 ## Comparing results on the dashboard
 
-The **Dashboard** starts with minimum-weight trail optimization. In **Case**,
-each solver has a row of trial timings for the selected instance and execution
-settings. Dots mark verified optimum proofs, squares mark timeouts at the
-budget, and a tick marks a finite trial median. Select a mark to see its
-status, time, and any recorded verified objective or lower bound.
+The **Dashboard** supports minimum trail weight, minimum active S-box count,
+weight-threshold decisions, and archived trail searches and fixed-weight
+enumeration. Each task has two table-free views.
 
-**Across cases** plots the weighted share of cases where each solver proved
-the optimum within a given factor of the fastest matched solver. Coverage
-is the share proved within the recorded budgets. It determines the displayed
-leader, with the share within 2× and then the fastest share breaking ties.
-The comparison requires the same case, CLAASP revision, execution settings,
-time cap, and repeat IDs for every selected solver and version. Panels with
-errors, unverified optimums, or conflicting verified objectives are excluded.
-Each case uses the trial median, with timeouts treated as infinite. Cases
-that time out for every solver stay in the denominator. The profile gives
-equal weight to primitive families, then to primitives within each family,
-instances within each primitive, and settings within each instance.
+**Case** plots trial timings for one instance and execution setting. Dots mark
+completed results, squares mark timeouts at the budget, and a tick marks a
+finite trial median. Select a dot to see the outcome and any recorded objective,
+bound, or trail count. Optimization uses time to prove optimality with a
+verified witness and matching lower bound. Threshold decisions use time to a
+verified feasible witness or to solver-reported infeasibility. The archived
+CLAASP v3.2.0 views use end-to-end wall time and solver-reported results.
+Archived enumeration counts have no independent check of completeness.
 
-The scope defaults to the two comparable MaxSAT and Innovium campaigns.
-Use the campaign selector and shared filters to change the comparison panel.
-The chart legend only hides or shows plotted lines. Archived lowest-weight
-runs with SAT status remain available in **Full Database**.
+**Across cases** plots the weighted share of cases completed within a given
+factor of the fastest matched solver. Coverage is the share completed within
+the recorded budgets. It determines the displayed leader, with the share
+within 2× and then the fastest share breaking ties.
+
+A case requires the same benchmark, CLAASP revision, execution settings,
+time cap, and repeat IDs for every solver and version in the panel. Cases
+with errors, unverified optimums, or inconsistent conclusive outcomes within
+that panel are excluded. Each case uses the trial median, with timeouts
+treated as infinite. Cases that time out for every solver stay in the
+denominator. The profile gives equal weight to primitive families, then to
+primitives within each family, instances within each primitive, and settings
+within each instance.
+
+Use the campaign selector and shared filters to narrow the comparison.
+The **Solver panel** selector can compare a subset based on recorded
+participation when solvers vary across cases. The chart legend only hides or
+shows plotted lines. The Dashboard has its own task selector and retains all
+outcomes and durations for computing coverage. Archived lowest-weight runs
+with SAT status remain available in **Full Database**.
 
 **Full Database** has Default, Timing, and Provenance column presets.
 Revision and version are filters above all three tabs. The checkbox in
