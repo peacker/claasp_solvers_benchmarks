@@ -248,3 +248,46 @@ in a detached EPYC2 terminal. It completes a first pass before attempting
 repeats and reserves a full 300-second budget before each new trial. The
 dashboard's **Source Case** filter finds results for the same staged model
 across the original pilot, follow-up, and one-core MaxSAT comparison.
+
+## Comparing results on the dashboard
+
+Use **Dashboard** to group by task and then by analysis, primitive family,
+primitive size, requested core budget, CPU architecture, or solver model.
+The dashboard shows how often each solver reaches a conclusive answer.
+A matched case also requires a common benchmark instance, CLAASP revision,
+execution protocol, hardware and core budget, time limit, and recorded trial
+set. The solver completing the most matched trials wins that case, with
+median conclusive wall time breaking ties. Solver errors remain visible in
+completion totals. A solver group with an error is excluded from that
+case's win calculation. Different campaigns remain visible as separate
+dashboard groups.
+
+**Full Database** has Default, Timing, and Provenance column presets.
+Revision and version are filters above all three tabs. The checkbox in
+Columns controls only whether that field appears in the database table.
+
+Modern results keep the stable `benchmark_id` as the internal join key and
+add a structured display name, such as
+`extended_speck_32_64_xor_differential_find_minimum_weight_r7b32k64_maxsat_open_wbo`.
+The **Tier** is the suite class. `smoke` covers the fast smoke case,
+`extended` covers the research suite, and `fixture` denotes synthetic data.
+The **Campaign** identifies the procedure and replicate policy. A fast run
+within an extended campaign does not change its tier. The run date comes
+from the runner start timestamp when available, or an archived completion
+timestamp. Legacy names and recorded metadata are retained.
+
+### Solver integration in CLAASP v5
+
+The pinned CLAASP v5 source includes an optional release Docker image and
+drivers for selected SAT, SMT, CP, and MILP backends. In a CLAASP v5
+environment, `Catalogue().solvers(view="both")` shows the supported drivers
+and local availability. An installed executable still needs a compatible
+driver to be callable through that API.
+
+The EPYC2 timings use staged CLAASP v5 exports and native benchmark
+adapters. The four MaxSAT binaries are provided by the benchmark's
+separate solver image and are run by this harness alongside RC2. The
+harness converts the shared CNF and objective into weighted CNF and
+checks the returned witness against the original LP. The MaxSAT entries
+do not require a MaxSAT driver in CLAASP. Innovium and Gurobi 11 are
+also launched natively for this campaign, using the pinned staged LP.

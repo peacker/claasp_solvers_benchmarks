@@ -7,7 +7,6 @@ import json
 import math
 import numbers
 import os
-import platform
 import resource
 import shutil
 import signal
@@ -20,7 +19,8 @@ from pathlib import Path
 from typing import Any
 
 from .schema import benchmark_from_dict
-from .runner import _base_result, cpu_model, maxrss_to_mb
+from .metadata import machine_metadata
+from .runner import _base_result, maxrss_to_mb
 
 
 MODEL_FAMILY_TO_SOLVER_FAMILY = {
@@ -138,10 +138,6 @@ class _ProcThreadMonitor:
                     self._max_threads = max(self._max_threads, int(data.get("Threads", 1)))
             except ValueError:
                 pass
-
-
-def _cpu_model() -> str | None:
-    return cpu_model()
 
 
 def _safe_public_value(value: Any) -> Any:
@@ -889,20 +885,6 @@ def _run_synthetic(task: dict[str, Any]) -> dict[str, Any]:
     return {"synthetic": True}
 
 
-def _machine_metadata() -> dict[str, Any]:
-    return {
-        "system": platform.system(),
-        "machine": platform.machine(),
-        "processor": platform.processor() or None,
-        "platform": platform.platform(),
-        "node": platform.node() or None,
-        "cpu_model": _cpu_model(),
-        "cpu_count": os.cpu_count(),
-        "usable_cpu_count": len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count(),
-        "python": platform.python_version(),
-    }
-
-
 def _monitor_solver(
     benchmark: Any,
     solver_name: str,
@@ -955,7 +937,7 @@ def run_worker(manifest_path: Path, result_path: Path) -> int:
     started = time.perf_counter()
     start_usage = resource.getrusage(resource.RUSAGE_SELF)
     task = benchmark.execution.task
-    result["execution"]["machine"].update(_machine_metadata())
+    result["execution"]["machine"].update(machine_metadata())
     task_kind = task.get("kind", "claasp_import_check")
     if benchmark.execution.solver == "all_available" and task_kind in TASK_KIND_TO_METHOD:
         expanded_results = []
@@ -966,7 +948,7 @@ def run_worker(manifest_path: Path, result_path: Path) -> int:
             item["model_family"] = SOLVER_FAMILY_TO_MODEL_FAMILY.get(solver_family)
             item["execution"]["solver"] = row.get("solver_name")
             item["execution"]["claasp_method"] = _method_name(task_kind, solver_family)
-            item["execution"]["machine"].update(_machine_metadata())
+            item["execution"]["machine"].update(machine_metadata())
             solver_started = time.perf_counter()
             solver_usage = resource.getrusage(resource.RUSAGE_SELF)
             try:

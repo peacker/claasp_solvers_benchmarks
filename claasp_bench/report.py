@@ -32,9 +32,10 @@ def _fmt_memory(value: object) -> str:
     return "NA" if value is None else f"{float(value):.1f} MB"
 
 
-def _fmt_arch(machine: dict[str, Any]) -> str:
-    cpu = machine.get("cpu_model") or machine.get("processor") or machine.get("machine")
-    cores = machine.get("usable_cpu_count") or machine.get("cpu_count")
+def _fmt_arch(execution: dict[str, Any]) -> str:
+    machine = execution.get("machine", {})
+    cpu = machine.get("cpu_model") or machine.get("processor") or machine.get("machine") or execution.get("host")
+    cores = execution.get("num_threads") or machine.get("usable_cpu_count") or machine.get("cpu_count")
     return f"{_fmt_value(cpu)}; cores={_fmt_value(cores)}; {_fmt_value(machine.get('platform') or machine.get('machine'))}"
 
 
@@ -58,8 +59,8 @@ def markdown_report(results_dir: Path) -> str:
         f"Best wall time: {_fmt_seconds(summary['best_wall_time_seconds'])}",
         f"Median wall time: {_fmt_seconds(summary['median_wall_time_seconds'])}",
         "",
-        "| Benchmark | Primitive | Cipher Parameters | Architecture | CLAASP Method | Goal | Analysis | Model | Solver | Solver Version | Solver Options | Status | Workers | Objective | Lower bound | Witness checked | Build | Solve | Wall | Memory | Model Size | CLAASP Output | Solver Output | Error | Artifacts |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|---|---|---|---|---|",
+        "| Benchmark | Run date | Tier | Campaign | Primitive | Cipher Parameters | Architecture | CLAASP Method | Goal | Analysis | Model | Solver | Solver Version | Solver Options | Status | Workers | Objective | Lower bound | Witness checked | Build | Solve | Wall | Memory | Model Size | CLAASP Output | Solver Output | Error | Artifacts |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|---|---|---|---|---|",
     ]
     for record in sorted(records, key=lambda item: item["benchmark_id"]):
         execution = record["execution"]
@@ -71,13 +72,16 @@ def markdown_report(results_dir: Path) -> str:
         if record["goal"] == "decide_weight_threshold" and record.get("analysis") == "linear":
             objective = None
         lines.append(
-            "| {benchmark} | {primitive} | {params} | {arch} | {method} | {goal} | {analysis} | {model_family} | {solver} | "
+            "| {benchmark} | {date} | {tier} | {campaign} | {primitive} | {params} | {arch} | {method} | {goal} | {analysis} | {model_family} | {solver} | "
             "{solver_version} | {solver_options} | {status} | {cores} | {objective} | {bound} | {checked} | {build} | {solve} | {wall} | {memory} | {model_size} | {claasp_output} | {solver_output} | "
             "{error} | {artifacts} |".format(
-                benchmark=record["benchmark_id"],
+                benchmark=record.get("benchmark_name") or record["benchmark_id"],
+                date=(record.get("started_at") or record.get("created_at") or "NA")[:10],
+                tier=record["tier"],
+                campaign=_fmt_value(record.get("campaign")),
                 primitive=record["primitive"],
                 params=_fmt_cipher_parameters(cipher),
-                arch=_fmt_arch(execution.get("machine", {})),
+                arch=_fmt_arch(execution),
                 method=_fmt_value(execution.get("claasp_method")),
                 goal=record["goal"],
                 analysis=record["analysis"],

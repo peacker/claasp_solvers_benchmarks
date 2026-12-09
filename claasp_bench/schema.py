@@ -60,6 +60,7 @@ class Benchmark:
     tags: list[str]
     execution: Execution
     source_path: str | None = None
+    campaign: str | None = None
 
 
 def utc_now() -> str:
@@ -167,6 +168,7 @@ def benchmark_from_dict(data: dict[str, Any], source_path: str | None = None) ->
         tags=list(data.get("tags", [])),
         execution=execution,
         source_path=source_path,
+        campaign=_optional_string(data, "campaign"),
     )
 
 
@@ -186,6 +188,7 @@ def benchmark_to_dict(benchmark: Benchmark) -> dict[str, Any]:
         "id": benchmark.id,
         "tier": benchmark.tier,
         "source_path": benchmark.source_path,
+        "campaign": benchmark.campaign,
         "primitive": benchmark.primitive,
         "primitive_family": benchmark.primitive_family,
         "goal": benchmark.goal,

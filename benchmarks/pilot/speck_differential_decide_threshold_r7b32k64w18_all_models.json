@@ -1,6 +1,6 @@
 {
   "id": "pilot_04_speck-07_w18",
-  "tier": "pilot",
+  "tier": "extended",
   "primitive": "Speck-32/64",
   "primitive_family": "ARX",
   "goal": "decide_weight_threshold",
@@ -14,7 +14,9 @@
     "endpoints": "free",
     "input_condition": "nonzero",
     "key_difference": "zero",
-    "weight_limit": 18
+    "weight_limit": 18,
+    "block_bit_size": 32,
+    "key_bit_size": 64
   },
   "execution": {
     "runner": "epyc2",
@@ -33,5 +35,6 @@
     ],
     "expected_status": "sat",
     "weight_limit": 18
-  }
+  },
+  "campaign": "pilot"
 }

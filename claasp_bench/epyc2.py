@@ -16,6 +16,7 @@ import sys
 import time
 
 from .maxsat import COMMANDS, read_answer, write_wcnf
+from .metadata import annotate_epyc2, machine_metadata
 
 
 VERSIONS = {
@@ -167,7 +168,7 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
         if (previous["status"] != "error" and previous["claasp"]["revision"] == revision
                 and prior["affinity"] == list(range(cpu, cpu + cores))
                 and prior["timeout_seconds"] == execution.timeout_seconds):
-            return previous
+            return annotate_epyc2(previous)
     if folder.exists():
         folder.rename(folder.with_name(f"{name}.previous-{time.time_ns()}"))
     folder.mkdir(parents=True)
@@ -189,6 +190,7 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
     seed = (execution.seed or 1) + repeat - 1
     if engine in {"z3", "chuffed", "kissat"}:
         seed = (execution.seed or 1) + 32 * (repeat - 1)
+    started_at = datetime.now(timezone.utc).isoformat()
     outer_start = time.monotonic()
     try:
         if engine == "rc2":
@@ -243,10 +245,13 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
     result = {
         "schema_version": 1, "benchmark_id": benchmark.id, "tier": benchmark.tier,
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "started_at": started_at,
+        "campaign": benchmark.campaign or benchmark.tier,
         "primitive": benchmark.primitive, "primitive_family": benchmark.primitive_family,
         "analysis": benchmark.analysis, "goal": benchmark.goal, "model_family": FAMILIES[engine].upper(),
         "parameters": benchmark.parameters, "status": status,
         "execution": {"runner": "epyc2", "host": socket.gethostname(), "solver": engine,
+                      "machine": machine_metadata(),
                       "seed": seed, "repeat": repeat, "num_threads": cores,
                       "observed_threads": actual, "timeout_seconds": seconds,
                       "affinity": list(range(cpu, cpu + cores))},
@@ -267,6 +272,7 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0):
         "verification": {"witness": run.get("witness"), "lower_bound": run.get("final_lower_bound"),
                          "solver_status": run["status"], "error": run.get("error")},
     }
+    annotate_epyc2(result)
     temp = record_file.with_suffix(".tmp")
     temp.write_text(json.dumps(result, indent=2) + "\n")
     temp.replace(record_file)

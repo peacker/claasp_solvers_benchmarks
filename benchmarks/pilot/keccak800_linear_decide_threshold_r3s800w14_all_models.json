@@ -1,6 +1,6 @@
 {
   "id": "pilot_10_keccak800-3r-w14",
-  "tier": "pilot",
+  "tier": "extended",
   "primitive": "Keccak-800",
   "primitive_family": "permutation",
   "goal": "decide_weight_threshold",
@@ -14,7 +14,8 @@
     "endpoints": "free",
     "input_condition": "nonzero",
     "key_difference": "not_applicable",
-    "weight_limit": 14
+    "weight_limit": 14,
+    "state_bit_size": 800
   },
   "execution": {
     "runner": "epyc2",
@@ -32,5 +33,6 @@
       "kissat"
     ],
     "weight_limit": 14
-  }
+  },
+  "campaign": "pilot"
 }
