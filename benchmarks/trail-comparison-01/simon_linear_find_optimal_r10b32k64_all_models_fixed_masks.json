@@ -80,7 +80,8 @@
       "engines": [
         "innovium",
         "gurobi",
-        "scip"
+        "scip",
+        "open-wbo"
       ],
       "expected_status": "optimum"
     },
@@ -123,7 +124,8 @@
       "engines": [
         "innovium",
         "gurobi",
-        "scip"
+        "scip",
+        "open-wbo"
       ],
       "expected_status": "optimum"
     },
@@ -165,7 +167,8 @@
       "source_case": "simon-32-64-linear-10r-fixed",
       "engines": [
         "innovium",
-        "scip"
+        "scip",
+        "open-wbo"
       ],
       "expected_status": "optimum"
     },

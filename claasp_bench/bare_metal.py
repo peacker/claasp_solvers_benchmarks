@@ -158,6 +158,36 @@ def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir, cp
     return result
 
 
+def open_wbo_portfolio(source, folder, model, seconds, cores, seed):
+    from run_remaining import base
+
+    executable, *options = COMMANDS["open-wbo"]
+    problem = folder / "model.wcnf"
+    weights = json.loads((source / "objective.json").read_text())["dimacs_ids"]
+    variables = write_wcnf(source / "model.cnf", weights, problem)
+    report, logs = base.portfolio("open-wbo", problem, folder, cores, seed, seconds, "optimize")
+    if len(report["workers"]) != cores:
+        raise ValueError("Open-WBO portfolio did not launch the requested workers")
+    status = {"deadline": "time_limit", "deadline_before_barrier": "time_limit",
+              "all_workers_exited": "unknown"}.get(report["reason"], report["reason"])
+    result = {
+        "status": status,
+        "wall_seconds": report.get("decision_seconds") or report["elapsed_seconds_including_cleanup"],
+        "workers_observed": len(report["workers"]),
+        "input_sha256": sha256(problem.read_bytes()).hexdigest(),
+        "solver_sha256": sha256((base.ROOT / "solvers" / "maxsat" / "bin" / executable).read_bytes()).hexdigest(),
+        "solver_options": [*options, "-rnd-freq=0.01", f"worker seeds {seed}–{seed + cores - 1}"],
+    }
+    if status == "optimal":
+        winner = next(worker for worker in report["workers"] if worker["cpu"] == report["winner_cpu"])
+        answer, cost, literals = read_answer((logs / winner["log"]).read_text(), variables)
+        if answer != "optimal" or literals is None:
+            raise ValueError("Open-WBO portfolio winner lacks a complete optimum")
+        result["witness"] = check_maxsat(source, folder, model, literals, cost)
+        result["final_lower_bound"] = cost
+    return result
+
+
 def trial(benchmark, engine, root, output, revision, repeat, cpu=0, configuration=None):
     import run_remaining
     from native_smoke import witness as check_lp_witness
@@ -201,13 +231,15 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0, configuratio
     setup_seconds = time.monotonic() - preparation_start
     seconds = execution.timeout_seconds
     seed = (execution.seed or 1) + repeat - 1
-    if engine in {"z3", "chuffed", "kissat"}:
+    if engine in {"z3", "chuffed", "kissat", "open-wbo"}:
         seed = (execution.seed or 1) + 32 * (repeat - 1)
     started_at = datetime.now(timezone.utc).isoformat()
     outer_start = time.monotonic()
     try:
         if engine == "rc2":
             run = rc2_trial(source, folder, original, seconds, cpu)
+        elif engine == "open-wbo" and benchmark.campaign == "trail_comparison_01":
+            run = open_wbo_portfolio(source, folder, original, seconds, cores, seed)
         elif engine in COMMANDS:
             run = external_maxsat_trial(engine, source, folder, original, seconds,
                                         root / "solvers" / "maxsat" / "bin", cpu)
@@ -297,7 +329,8 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0, configuratio
         "resources": {"peak_memory_mb": None, **collect_peak_memory(folder, engine, cores)},
         "solver_output": {"solver_version": VERSIONS[engine],
                           "solver_sha256": run.get("solver_sha256"),
-                          "solver_options": list(COMMANDS[engine][1:]) if engine in COMMANDS else None},
+                          "solver_options": run.get("solver_options",
+                              list(COMMANDS[engine][1:]) if engine in COMMANDS else None)},
         "error": run.get("error"),
         "solver": {"name": engine, "version": VERSIONS[engine]},
         "timing": {"wall_time_seconds": run.get("wall_seconds"),
@@ -379,8 +412,12 @@ def main():
         if ex.num_threads > 8 and "gurobi" in ex.task["engines"]:
             parser.error("The bare-metal Gurobi license caps optimization at eight threads")
         maxsat_engines = {engine for engine in ex.task["engines"] if FAMILIES[engine] == "maxsat"}
-        if maxsat_engines and (ex.num_threads != 1 or case.goal == "decide_weight_threshold"):
-            parser.error("MaxSAT engines require a one-core optimization case")
+        if maxsat_engines:
+            portfolio = maxsat_engines == {"open-wbo"} and case.campaign == "trail_comparison_01"
+            if case.goal == "decide_weight_threshold" or (ex.num_threads != 1 and not portfolio):
+                parser.error("Only the Open-WBO portfolio supports multicore MaxSAT optimization")
+            if portfolio and not args.tool_root:
+                parser.error("Open-WBO portfolio runs require --tool-root")
         for engine in maxsat_engines.intersection(COMMANDS):
             binary = root / "solvers" / "maxsat" / "bin" / COMMANDS[engine][0]
             if not os.access(binary, os.X_OK):

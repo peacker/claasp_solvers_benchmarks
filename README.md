@@ -243,10 +243,10 @@ a verified optimal trail from calibration. Each includes direct optimization
 and feasibility at its proved weight and one below it. DES uses exact
 weight-at-most-8 feasibility on all three calibrated round counts.
 
-Optimization uses Innovium, Gurobi, and SCIP, with Open-WBO at one core.
-Feasibility uses Innovium, Gurobi, Kissat, and Chuffed. Kissat and Chuffed use
-seeded portfolios at multiple cores. Gurobi runs through 8 cores. The 243
-serial trials allocate at most 20 hours and 15 minutes of solver time, plus
+Optimization uses Innovium, Gurobi, SCIP, and Open-WBO. Feasibility uses
+Innovium, Gurobi, Kissat, and Chuffed. Open-WBO, Kissat, and Chuffed use
+seeded portfolios at multiple cores. Gurobi runs through 8 cores. The 270
+serial trials allocate at most 22 hours and 30 minutes of solver time, plus
 setup and verification.
 
 Use the trail exporter above with `benchmarks/trail-comparison-01` to stage

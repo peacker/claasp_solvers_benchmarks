@@ -73,7 +73,8 @@
       "engines": [
         "innovium",
         "gurobi",
-        "scip"
+        "scip",
+        "open-wbo"
       ]
     },
     "campaign": "trail_comparison_01"
@@ -112,7 +113,8 @@
       "engines": [
         "innovium",
         "gurobi",
-        "scip"
+        "scip",
+        "open-wbo"
       ]
     },
     "campaign": "trail_comparison_01"
@@ -150,7 +152,8 @@
       "source_case": "simon-32-64-differential-10r",
       "engines": [
         "innovium",
-        "scip"
+        "scip",
+        "open-wbo"
       ]
     },
     "campaign": "trail_comparison_01"

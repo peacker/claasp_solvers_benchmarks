@@ -72,7 +72,8 @@
       "engines": [
         "innovium",
         "gurobi",
-        "scip"
+        "scip",
+        "open-wbo"
       ],
       "expected_status": "optimum"
     },
@@ -111,7 +112,8 @@
       "engines": [
         "innovium",
         "gurobi",
-        "scip"
+        "scip",
+        "open-wbo"
       ],
       "expected_status": "optimum"
     },
@@ -149,7 +151,8 @@
       "source_case": "ascon-linear-02r-fixed",
       "engines": [
         "innovium",
-        "scip"
+        "scip",
+        "open-wbo"
       ],
       "expected_status": "optimum"
     },

@@ -31,6 +31,28 @@ for name in ("portfolio.py", "scip_runner.py"):
         source = source.replace(original, updated)
     elif updated not in source:
         raise SystemExit(f"Cannot verify core choices in {name}")
+    if name == "portfolio.py":
+        changes = {
+            'choices=("kissat", "chuffed", "z3")': 'choices=("kissat", "chuffed", "z3", "open-wbo")',
+            '|s SATISFIABLE|': '|s OPTIMUM FOUND|s SATISFIABLE|',
+            '        if token in {"unsat",': '''        if engine == "open-wbo" and token == "s OPTIMUM FOUND":
+            results.add("optimal")
+        if token in {"unsat",''',
+            ' if engine == "kissat" else {}': ''' if engine == "kissat" else (
+        {"optimal": 30, "infeasible": 20} if engine == "open-wbo" else {}
+    )''',
+            'def engine_command(engine, source, seed, mode):': '''def engine_command(engine, source, seed, mode):
+    if engine == "open-wbo":
+        return [str(ROOT/"solvers/maxsat/bin/open-wbo-mse2026"), "-verbosity=0",
+                f"-rnd-seed={seed}", "-rnd-freq=0.01", str(source)]''',
+            '"chuffed": {".mzn", ".fzn"}}': '"chuffed": {".mzn", ".fzn"}, "open-wbo": {".wcnf"}}',
+            'args.engine != "chuffed"': 'args.engine not in {"chuffed", "open-wbo"}',
+            'if flat != source else None)': 'if args.engine == "chuffed" and flat != source else None)',
+        }
+        for previous, replacement in changes.items():
+            if source.count(previous) != 1:
+                raise SystemExit(f"Cannot verify Open-WBO adapter marker: {previous}")
+            source = source.replace(previous, replacement)
     (tools / name).write_text(source)
 solvers = tools / "solvers"
 if not solvers.exists():

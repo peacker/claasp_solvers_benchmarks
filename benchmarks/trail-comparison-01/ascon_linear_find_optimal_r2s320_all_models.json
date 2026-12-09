@@ -65,7 +65,8 @@
       "engines": [
         "innovium",
         "gurobi",
-        "scip"
+        "scip",
+        "open-wbo"
       ]
     },
     "campaign": "trail_comparison_01"
@@ -100,7 +101,8 @@
       "engines": [
         "innovium",
         "gurobi",
-        "scip"
+        "scip",
+        "open-wbo"
       ]
     },
     "campaign": "trail_comparison_01"
@@ -134,7 +136,8 @@
       "source_case": "ascon-linear-02r",
       "engines": [
         "innovium",
-        "scip"
+        "scip",
+        "open-wbo"
       ]
     },
     "campaign": "trail_comparison_01"
