@@ -289,6 +289,27 @@ trial count before starting. The sweep writes a progress JSONL and a
 Markdown report with matched completion rates and normalized PAR2 scores
 by task, analysis, and primitive.
 
+## Container validation and strategy studies
+
+The [Kissat and Open-WBO study plan](benchmarks/solver-options-plan.md)
+specifies the option screen, held-out confirmation, core scaling, and
+time budgets. Keep container timings in their own campaign.
+
+To compare the projected trail sets of the fixed-mask Chuffed and Z3
+models, create a validation capsule from the verified model exports:
+
+```sh
+PYTHONPATH="$PWD" python3 scripts/check-trail-equivalence.py CAPSULE --prepare STAGED_EXPORT
+PYTHONPATH="$PWD:/path/to/pinned/claasp/src" python3 scripts/check-trail-equivalence.py CAPSULE
+```
+
+Run the second command on Linux with Chuffed, MiniZinc and Z3 available,
+using the CLAASP revision in the capsule plan. The script checkpoints
+each query. It compares actual projected trail sets only after both
+enumerations end in UNSAT. These checks validate the exported encodings
+on the selected cases. Their timings include repeated queries and are
+kept outside the solver performance profiles.
+
 ## MaxSAT tools image
 
 `scripts/build-maxsat-image.sh` builds `claasp-bench-maxsat:mse2026-amd64`.
