@@ -83,3 +83,19 @@ Save a result after every trial and copy checkpoints and logs to the Mac
 at least every 15 minutes. Publish verified manifests, results and
 memory measurements with the solver configuration metadata. Any new
 job requires the user's go-ahead.
+
+## Kissat Keccak-800 follow-up
+
+Compare default, `--sat`, and `--unsat` on three- and four-round linear
+trail decisions at weights 12, 14, 16, 18, 20 and 22. The three-round
+weight-22 case is a positive control from the options screen. The other
+thresholds test whether the improvement transfers across bounds and
+round counts. Reuse the screened Kissat build and freeze the exact
+CLAASP v5 input digests before running.
+
+Use one CPU, 300 seconds per trial and a nine-hour campaign budget.
+The frozen seed order covers every case once before advancing to the
+next seed. Each case and seed is an indivisible block of three variants.
+Stop starting blocks when the remaining budget cannot accommodate all
+three trials. Compare coverage and paired timings within completed
+blocks and report the two round counts separately.

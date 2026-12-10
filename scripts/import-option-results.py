@@ -7,13 +7,16 @@ from itertools import product
 import json
 from pathlib import Path
 import re
+import random
 import sys
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from claasp_bench.metadata import CONTAINER_PLATFORM
-from claasp_bench.option_screen import OPTIONS, SEEDS, cases_suffix, collect_answer, sha256_file, solver_command
+from claasp_bench.option_screen import (
+    OPTIONS, SEEDS, cases_suffix, collect_answer, sha256_file, solver_command, trial_blocks,
+)
 from claasp_bench.results import load_result_records
 from claasp_bench.schema import validate_result
 
@@ -48,7 +51,8 @@ def result(campaign, case, trial, platform, source, reference):
                       "machine": platform, "protocol": "one-core-option-study",
                       "num_threads": 1, "observed_threads": 1, "affinity": trial["affinity"],
                       "timeout_seconds": trial["timeout_seconds"], "seed": trial["seed"],
-                      "repeat": SEEDS.index(trial["seed"]) + 1, "solver_configuration": config},
+                      "repeat": campaign.get("seeds", SEEDS).index(trial["seed"]) + 1,
+                      "solver_configuration": config},
         "claasp": {"version": "5.0.0rc1", "revision": campaign["claasp_revision"]},
         "solver": {"name": solver, "version": VERSIONS[solver]},
         "solver_output": {"solver_version": VERSIONS[solver], "solver_sha256": campaign["binary_sha256"],
@@ -91,7 +95,14 @@ def audit(folder, models, references):
     cases = {case["id"]: case for case in campaign["cases"]}
     configs = campaign.get("configurations", list(OPTIONS[solver]))
     trials = checkpoint["results"]
-    expected = set(product(cases, SEEDS, configs))
+    seeds = campaign.get("seeds", SEEDS)
+    expected = set(product(cases, seeds, configs))
+    if checkpoint.get("termination") == "campaign_budget":
+        if not campaign.get("budget_seconds") or not trials or len(trials) % len(configs):
+            raise ValueError("budgeted campaign lacks a complete matched block")
+        scheduled = trial_blocks(campaign, random.Random(983111))
+        completed_blocks = scheduled[:len(trials) // len(configs)]
+        expected = {(case["id"], seed, name) for case, seed in completed_blocks for name in configs}
     observed = {(trial["case"], trial["seed"], trial["configuration"]) for trial in trials}
     if (not checkpoint["finished"] or (folder / "job-exit").read_text().strip() != "0"
             or observed != expected or len(trials) != len(expected)):
