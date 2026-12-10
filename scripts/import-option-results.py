@@ -29,6 +29,7 @@ def result(campaign, case, trial, platform, source, reference):
     objective = trial["objective"]
     fields = case["parameters"]
     threshold = fields.get("weight_limit")
+    expected = case.get("expected_status")
     benchmark = "_".join(
         (case["tier"], case["id"].replace("-", "_"), model_family.lower(), solver.replace("-", "_"),
          config.replace("-", "_"))
@@ -65,6 +66,8 @@ def result(campaign, case, trial, platform, source, reference):
                          "threshold": threshold, "lower_bound": trial["bound"],
                          "solver_status": "infeasible" if status == "unsat" else status,
                          "independent_proof_verified": trial["proof_verified"],
+                         "matches_held_out_reference": status == expected
+                         if "reference" in case and status in {"sat", "unsat"} else None,
                          "matches_published_reference": reference},
     }
     validate_result(item)
@@ -117,6 +120,8 @@ def audit(folder, models, references):
         related = {row["status"] for row in comparable if row["status"] in {"sat", "unsat"}}
         optima = {row["verification"]["lower_bound"] for row in comparable if row["status"] == "optimum"}
         status = trial["status"]
+        if "reference" in case and status in {"sat", "unsat"} and status != case["expected_status"]:
+            raise ValueError(f"{case['id']}: decision disagrees with the held-out reference")
         match = None
         if status in {"sat", "unsat"} and related:
             match = related == {status}
@@ -131,12 +136,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("runs", "model_root", "destination"):
         parser.add_argument(option, type=Path)
+    parser.add_argument("--solver", choices=VERSIONS, action="append",
+                        help="Import a completed solver panel. By default, import both.")
     args = parser.parse_args()
     reference = defaultdict(list)
     for row in load_result_records(REPO / "published-results"):
         if row["execution"]["runner"] == "bare_metal":
             reference[row["benchmark_id"]].append(row)
-    rows = [row for solver in VERSIONS for row in audit(args.runs / solver,
+    rows = [row for solver in dict.fromkeys(args.solver or VERSIONS) for row in audit(args.runs / solver,
             args.model_root / solver / "models", reference)]
     args.destination.write_text("".join(json.dumps(row, sort_keys=True, allow_nan=False) + "\n" for row in rows))
     print(f"Wrote {len(rows)} audited records")
