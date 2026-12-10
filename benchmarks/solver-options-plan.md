@@ -99,3 +99,59 @@ next seed. Each case and seed is an indivisible block of three variants.
 Stop starting blocks when the remaining budget cannot accommodate all
 three trials. Compare coverage and paired timings within completed
 blocks and report the two round counts separately.
+
+## Concurrent 32-core comparisons
+
+Keep the one-core campaigns on CPU 20. Qualify 32 distinct cores on
+socket 1 using three matched seed blocks. Compare the 32-worker control
+alone on socket 1 with the same control alongside a single-worker
+control on a separate physical core on socket 0. Also measure that
+single-worker control without the 32-worker load. The existing
+CPU 20 workload stays active in both conditions. This checks for
+additional interference under campaign conditions.
+
+Require the same answer, at least 80% overlap of the socket 1 control,
+a median concurrent-to-baseline ratio within 5%, and every paired
+ratio within 10%, on both lanes. Use DES-04 linear at weight 8 for
+Kissat and PRESENT-07 free-mask linear optimization for Open-WBO.
+The launcher starts the 32-core panel only when its own server passes.
+
+Use eight held-out cases and three seed blocks for each options pair,
+for 48 trials per solver at a 300-second cap. Each trial runs 32
+single-threaded, distinctly seeded workers and stops at the first
+conclusive answer. Record the winning worker and sampled aggregate
+RSS. Compare default with `--sat` for Kissat and with
+`-no-lcm -rnd-freq=0` for Open-WBO. Those finalists come from the
+option screen. The Kissat fixed-mask cases are fast enough that this
+panel primarily measures portfolio overhead.
+
+## Keeping benchmark lanes occupied
+
+Maintain a short queue of frozen, approved batches for each socket.
+Record the question, cases, configurations, bounds or reference
+answers, time cap, expected duration, and next checkpoint in each
+manifest. Keep one core per physical core, reserve the sibling of
+any active single-core trial, and qualify concurrent workloads before
+treating their timing as comparable. Give a reservation for another
+project priority over starting the next batch. Stop at a matched
+trial boundary when capacity is needed.
+
+1. Use the held-out options and Keccak-800 campaigns to decide which
+   strategies deserve more trials. Add 4- and 8-core portfolios
+   on cases where one-core runtimes are long enough to measure
+   scaling, and report speedup alongside core-seconds spent.
+2. Compare complete minimum-weight searches on the same trail
+   relation across SAT with weight bounds, MaxSAT, and MILP.
+   Measure time to the first verified trail and time to establish
+   optimality. Pair fixed and free endpoints across SPN, Feistel,
+   and ARX cases.
+3. Add fixed-endpoint enumeration and negative decisions with
+   checked trail counts or reference bounds. Calibrate on cheap
+   cases, then populate the middle runtime range before expanding
+   core budgets.
+
+Advance approved manifests after their predecessor's raw logs and
+verification records are copied off the server. Keep calibration
+and qualification runs separate from dashboard rankings. Refill the
+queue with questions selected from verified results so additional
+capacity increases coverage instead of repeating decided comparisons.

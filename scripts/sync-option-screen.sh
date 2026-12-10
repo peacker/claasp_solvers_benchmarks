@@ -19,17 +19,19 @@ while true; do
 set -euo pipefail
 cd "$1"
 files=()
-for file in plan.json campaign.json control-results.json platform.txt topology.txt \
+for file in plan.json campaign.json control-results.json qualification.json platform.txt topology.txt \
     cpu.max cpuset.cpus.effective memory.max checkpoint.json job.log job-exit control; do
     if [[ -e "$file" ]]; then
         files+=("$file")
     fi
 done
-if [[ -d runs ]]; then
-    while IFS= read -r -d '' record; do
-        files+=("${record%/*}")
-    done < <(find runs -name result.json -print0)
-fi
+for directory in runs qualification; do
+    if [[ -d "$directory" ]]; then
+        while IFS= read -r -d '' record; do
+            files+=("${record%/*}")
+        done < <(find "$directory" -name result.json -print0)
+    fi
+done
 tar --ignore-failed-read -czf - "${files[@]}"
 REMOTE
     then
