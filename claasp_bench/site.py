@@ -33,9 +33,10 @@ HTML = """<!doctype html>
   </header>
   <main>
     <nav class="tabs" aria-label="Views">
-      <button class="tab-button active" type="button" data-tab="dashboard-panel">Dashboard</button>
-      <button class="tab-button" type="button" data-tab="summary-panel">Benchmark Summary</button>
-      <button class="tab-button" type="button" data-tab="database-panel">Full Database</button>
+      <button class="tab-button active" type="button" data-tab="dashboard-panel" aria-controls="dashboard-panel" aria-pressed="true">Dashboard</button>
+      <button class="tab-button" type="button" data-tab="summary-panel" aria-controls="summary-panel" aria-pressed="false">Benchmark Summary</button>
+      <button class="tab-button" type="button" data-tab="database-panel" aria-controls="database-panel" aria-pressed="false">Full Database</button>
+      <button class="tab-button" type="button" data-tab="guide-panel" aria-controls="guide-panel" aria-pressed="false">Guide</button>
     </nav>
     <section class="filter-panel" aria-label="Benchmark filters">
       <h2>Filters</h2>
@@ -116,6 +117,18 @@ HTML = """<!doctype html>
         </thead>
         <tbody id="rows"></tbody>
       </table>
+    </section>
+    <section id="guide-panel" class="tab-panel" aria-labelledby="guide-heading">
+      <h2 id="guide-heading">Quick guide</h2>
+      <h3>Find a comparison</h3>
+      <p>In <strong>Dashboard</strong>, choose a benchmark task and filter by <strong>Analysis</strong>, <strong>Primitive</strong>, or <strong>Core Budget</strong>. Open <strong>More filters</strong> for <strong>Campaign</strong>, <strong>Endpoints</strong>, CLAASP revisions, and solver configurations.</p>
+      <h3>Read the plots</h3>
+      <ul>
+        <li><strong>Case</strong> shows individual trials. Select a mark for its outcome, timing, and memory when available.</li>
+        <li><strong>Across cases</strong> compares matched settings. At 2×, higher means a solver completed a greater share of cases within twice the fastest time. Timeouts count as unfinished.</li>
+      </ul>
+      <h3>Inspect and export</h3>
+      <p><strong>Benchmark Summary</strong> groups runs by benchmark setting. <strong>Full Database</strong> lists each trial. Choose <strong>Timing</strong> to see the memory columns, or use <strong>Export CSV</strong> to save the filtered rows and selected columns.</p>
     </section>
   </main>
   <textarea id="cell-tooltip" readonly aria-hidden="true"></textarea>
@@ -265,6 +278,15 @@ button {
 .tab-panel.active {
   display: block;
 }
+#guide-panel {
+  max-width: 65ch;
+  line-height: 1.55;
+}
+#guide-panel h2 { margin: 0 0 14px; }
+#guide-panel h3 { margin: 18px 0 4px; font-size: 16px; }
+#guide-panel p, #guide-panel ul { margin: 0; }
+#guide-panel ul { padding-inline-start: 1.35em; }
+#guide-panel li + li { margin-top: 5px; }
 .toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -973,15 +995,22 @@ function buildColumnControls() {
 }
 
 function buildTabs() {
-  document.querySelectorAll(".tab-button").forEach(button => {
+  const buttons = document.querySelectorAll(".tab-button");
+  const panels = document.querySelectorAll(".tab-panel");
+  const filters = document.querySelector(".filter-panel");
+  for (const button of buttons) {
     button.addEventListener("click", () => {
-      document.querySelectorAll(".tab-button").forEach(item => item.classList.remove("active"));
-      document.querySelectorAll(".tab-panel").forEach(item => item.classList.remove("active"));
-      button.classList.add("active");
-      document.getElementById(button.dataset.tab).classList.add("active");
-      if (button.dataset.tab === "dashboard-panel") renderDashboard(filteredResults(true));
+      const selected = button.dataset.tab;
+      for (const item of buttons) {
+        const active = item === button;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-pressed", String(active));
+      }
+      for (const panel of panels) panel.classList.toggle("active", panel.id === selected);
+      filters.hidden = selected === "guide-panel";
+      if (selected === "dashboard-panel") renderDashboard(filteredResults(true));
     });
-  });
+  }
 }
 
 function buildDisplayControls() {
