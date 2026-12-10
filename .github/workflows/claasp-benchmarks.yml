@@ -31,13 +31,13 @@ jobs:
         run: python -m claasp_bench run benchmarks/fixtures --output fixture-results --runner synthetic --fail-on-benchmark-error
       - name: Test benchmark harness
         run: python -m unittest discover -s tests
-      - name: Load bare-metal and archived results
+      - name: Load published and archived results
         run: |
           python - <<'PYTHON'
           from pathlib import Path
           import shutil
 
-          from claasp_bench.metadata import BARE_METAL_PLATFORM, BARE_METAL_RUNNER
+          from claasp_bench.metadata import BARE_METAL_PLATFORM, BARE_METAL_RUNNER, CONTAINER_PLATFORM
           from claasp_bench.results import append_jsonl, load_result_records
 
           pin = Path("CLAASP_REVISION").read_text().strip()
@@ -45,10 +45,11 @@ jobs:
           records = load_result_records(published)
           for record in records:
               run = record["execution"]
-              if record["claasp"]["revision"] != pin or run["runner"] != BARE_METAL_RUNNER:
-                  raise ValueError("Published results must use the pinned CLAASP revision and bare-metal runner")
-              if run["host"] != BARE_METAL_PLATFORM or run.get("machine", {}).get("node") != BARE_METAL_PLATFORM:
-                  raise ValueError("Published bare-metal results must use the public platform label")
+              label = {BARE_METAL_RUNNER: BARE_METAL_PLATFORM, "container": CONTAINER_PLATFORM}.get(run["runner"])
+              if record["claasp"]["revision"] != pin or label is None:
+                  raise ValueError("Published results must identify an approved runner and pinned CLAASP revision")
+              if run["host"] != label or run.get("machine", {}).get("node") != label:
+                  raise ValueError("Published results must use the runner's public platform label")
           archived = load_result_records(Path("archived-results"))
           for record in archived:
               if record["execution"]["runner"] != "docker" or not record["claasp_output"].get("version"):

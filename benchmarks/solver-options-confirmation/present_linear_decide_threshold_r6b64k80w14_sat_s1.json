@@ -1,0 +1,38 @@
+{
+  "analysis": "linear",
+  "campaign": "solver_options_confirmation",
+  "execution": {
+    "expected_status": "sat",
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "kissat",
+    "source_case": "present-80-linear-06r-fixed-s1-w14",
+    "timeout_seconds": 300
+  },
+  "goal": "decide_weight_threshold",
+  "id": "solver_options_confirmation_present-80-linear-06r-fixed-s1-w14",
+  "input_sha256": "b27d7b92463e198f05c3b79634441b535ce799523c5a8596f2affa581192bcdc",
+  "parameters": {
+    "block_bit_size": 64,
+    "construction": "SPN",
+    "endpoints": "fixed",
+    "fixed_inputs": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "input_mask": "0x1000000",
+    "key_bit_size": 80,
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 6,
+    "output_mask": "0x80008000800000",
+    "variant": "present-80",
+    "weight_definition": "negative_log2_absolute_correlation",
+    "weight_limit": 14
+  },
+  "primitive": "PRESENT",
+  "primitive_family": "bit_based_SPN",
+  "tier": "extended"
+}

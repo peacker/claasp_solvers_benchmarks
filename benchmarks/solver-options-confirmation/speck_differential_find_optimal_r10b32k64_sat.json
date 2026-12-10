@@ -1,0 +1,35 @@
+{
+  "analysis": "differential",
+  "campaign": "solver_options_confirmation",
+  "execution": {
+    "expected_status": null,
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "open-wbo",
+    "source_case": "speck-10",
+    "timeout_seconds": 300
+  },
+  "goal": "minimize_trail_weight",
+  "id": "solver_options_confirmation_speck-10",
+  "input_sha256": "f52b4875ea3663b77753901abbb3556f08da9bfca7284b05887e73e7fdd12d85",
+  "parameters": {
+    "block_bit_size": 32,
+    "construction": "ARX_round_function",
+    "endpoints": "free",
+    "fixed_input_differences": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "key_bit_size": 64,
+    "nonlinear_operations": [
+      "modular_addition"
+    ],
+    "number_of_rounds": 10,
+    "variant": "speck-32-64",
+    "weight_definition": "negative_log2_probability"
+  },
+  "primitive": "Speck-32/64",
+  "primitive_family": "ARX",
+  "tier": "extended"
+}
