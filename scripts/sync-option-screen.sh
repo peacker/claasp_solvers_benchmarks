@@ -10,15 +10,30 @@ port="$1"
 remote="$2"
 destination="$3"
 mkdir -p "$destination"
-transport="ssh -o BatchMode=yes -o ConnectTimeout=20 -o IdentitiesOnly=yes -i ~/.ssh/bigapn_hpc_ed25519 -o ControlPath=none -p $port"
+archive=$(mktemp "$destination/.sync.XXXXXX")
+trap 'rm -f "$archive"' EXIT
 while true; do
-    if rsync -a --partial -e "$transport" --include='*/' \
-        --include='/plan.json' --include='/campaign.json' --include='/control-results.json' \
-        --include='/platform.txt' --include='/topology.txt' --include='/cpu.max' \
-        --include='/cpuset.cpus.effective' --include='/memory.max' \
-        --include='/checkpoint.json' --include='/job.log' --include='/job-exit' \
-        --include='/runs/**' --include='/control/**' --exclude='*' \
-        "ema@ssh.hpc-epyc.org:$remote/" "$destination/"; then
+    if ssh -o BatchMode=yes -o ConnectTimeout=20 -o IdentitiesOnly=yes \
+        -i ~/.ssh/bigapn_hpc_ed25519 -o ControlPath=none -p "$port" \
+        ema@ssh.hpc-epyc.org "bash -s -- '$remote'" > "$archive" <<'REMOTE'
+set -euo pipefail
+cd "$1"
+files=()
+for file in plan.json campaign.json control-results.json platform.txt topology.txt \
+    cpu.max cpuset.cpus.effective memory.max checkpoint.json job.log job-exit control; do
+    if [[ -e "$file" ]]; then
+        files+=("$file")
+    fi
+done
+if [[ -d runs ]]; then
+    while IFS= read -r -d '' record; do
+        files+=("${record%/*}")
+    done < <(find runs -name result.json -print0)
+fi
+tar --ignore-failed-read -czf - "${files[@]}"
+REMOTE
+    then
+        tar -xzf "$archive" -C "$destination"
         date -u +'%Y-%m-%dT%H:%M:%SZ' > "$destination/last-synced"
         if [[ -f "$destination/job-exit" ]]; then
             exit "$(cat "$destination/job-exit")"

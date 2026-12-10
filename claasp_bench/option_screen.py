@@ -118,7 +118,7 @@ def collect_answer(solver, source, log, code):
     }
 
 
-def run_trial(solver, command, source, destination, seconds):
+def run_trial(solver, command, source, destination, seconds, timer):
     destination.mkdir(parents=True)
     log = destination / "solver.log"
     usage = destination / "resources.txt"
@@ -126,7 +126,7 @@ def run_trial(solver, command, source, destination, seconds):
     start = time.monotonic()
     with log.open("w") as stream:
         process = subprocess.run(
-            ["/usr/bin/time", "-q", "-f", "%M", "-o", str(usage), "timeout",
+            [str(timer), "-q", "-f", "%M", "-o", str(usage), "timeout",
              "--kill-after=1s", f"{seconds}s", *command], stdout=stream, stderr=subprocess.STDOUT,
         )
     elapsed = time.monotonic() - start
@@ -152,7 +152,7 @@ def run_trial(solver, command, source, destination, seconds):
     }
 
 
-def control(root, solver, binary):
+def control(root, solver, binary, timer):
     cases = {
         "kissat": [("sat", "p cnf 1 1\n1 0\n"), ("unsat", "p cnf 1 2\n1 0\n-1 0\n")],
         "open-wbo": [("optimal", "p wcnf 1 2 3\n3 1 0\n2 -1 0\n")],
@@ -163,7 +163,7 @@ def control(root, solver, binary):
         source.write_text(contents)
         for name, options in OPTIONS[solver].items():
             command = solver_command(solver, binary, options, 1, source)
-            result = run_trial(solver, command, source, root / "control" / expected / name, 10)
+            result = run_trial(solver, command, source, root / "control" / expected / name, 10, timer)
             if result["status"] != expected or (expected == "optimal" and result["objective"] != 2):
                 raise ValueError(f"control failed for {solver}/{name}: {result}")
             checks.append(result)
@@ -178,6 +178,8 @@ def campaign(root):
     plan = json.loads((root / "plan.json").read_text())
     solver = plan["solver"]
     binary = root / "bin" / solver
+    staged_timer = root / "bin" / "gnu-time"
+    timer = staged_timer if staged_timer.exists() else Path("/usr/bin/time")
     affinity = os.sched_getaffinity(0)
     if len(affinity) != 1 or os.getpriority(os.PRIO_PROCESS, 0) != 19:
         raise ValueError("launch with one logical CPU and nice 19")
@@ -186,9 +188,9 @@ def campaign(root):
     if len(plan["cases"]) != 12:
         raise ValueError("expected twelve cases")
     properties = {**plan, "platform": platform.platform(), "affinity": sorted(affinity),
-                  "started_at": now(), "trials": 144}
+                  "started_at": now(), "trials": 144, "timer_sha256": sha256_file(timer)}
     write_json(root / "campaign.json", properties)
-    control(root, solver, binary)
+    control(root, solver, binary, timer)
     for case in plan["cases"]:
         source = root / "models" / f"{case['id']}.{cases_suffix(solver)}"
         if sha256_file(source) != case["sha256"]:
@@ -204,7 +206,7 @@ def campaign(root):
         for name, options in configs:
             trial = root / "runs" / case["id"] / str(seed) / name
             command = solver_command(solver, binary, options, seed, source)
-            result = run_trial(solver, command, source, trial, 300)
+            result = run_trial(solver, command, source, trial, 300, timer)
             expected = case["expected_status"]
             if solver == "kissat" and expected in {"sat", "unsat"} and result["status"] not in {expected, "timeout"}:
                 raise ValueError(f"decision for {case['id']} differs from reference status {expected}")
