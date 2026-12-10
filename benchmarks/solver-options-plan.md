@@ -15,11 +15,15 @@ limits. Keep the bare-metal Gurobi sweep as a separate campaign.
   with learned-clause minimization at its default or with `-no-lcm`.
   Keep the same WCNF objective and verify each returned optimum.
 
-Before timing, extend the named-configuration launcher to pass vetted
-options to these two solvers. Check the options on the staged executables
-and verify that each variant accepts the same input and produces the
-expected result on a small control. Record executable hashes, exact flags, seeds,
-CPU affinity, limits, input hashes, and the container platform.
+Freeze the one-core inputs and binary hashes with
+`scripts/prepare-option-screen.py`. Stage the benchmark package, solver,
+plan, and models together with `scripts/run-option-screen.sh`. After
+checking load and CPU topology, launch the script on the selected CPU
+with `nohup setsid nice -n 19` as a detached job. The launcher tests every
+configuration on a known control and records exact flags, seeds,
+affinity, limits, input hashes, peak RSS, and the container platform.
+Use `scripts/sync-option-screen.sh` on the client to copy the logs and
+checkpoints every 15 minutes.
 
 ## Workload and time budget
 
@@ -60,6 +64,9 @@ both configurations complete. Keep screening and confirmation results
 separate and discuss general-purpose improvements only within the
 tested cohort. Performance profiles and the database should show each
 configuration as a distinct entry and identify the container platform.
+Cross-check claimed optima and negative decisions before publication.
+The launcher checks feasibility and the reported cost against all hard
+and soft clauses, and labels independent proof verification separately.
 
 Save a result after every trial and copy checkpoints and logs to the Mac
 at least every 15 minutes. Publish verified manifests, results and
