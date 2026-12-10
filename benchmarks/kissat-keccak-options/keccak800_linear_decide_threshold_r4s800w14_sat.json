@@ -1,0 +1,32 @@
+{
+  "analysis": "linear",
+  "campaign": "kissat_keccak_options",
+  "execution": {
+    "expected_status": null,
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "kissat",
+    "source_case": "keccak800-4r-w14",
+    "timeout_seconds": 300
+  },
+  "goal": "decide_weight_threshold",
+  "id": "kissat_keccak_options_keccak800-4r-w14",
+  "input_sha256": "916f05d0768c6058345ba8c2ae2091a96f0d11041f33bf7f12b84e502ae8203a",
+  "parameters": {
+    "construction": "SPN",
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "nonlinear_operations": [
+      "and"
+    ],
+    "number_of_rounds": 4,
+    "state_bit_size": 800,
+    "variant": "keccak800",
+    "weight_definition": "negative_log2_absolute_correlation",
+    "weight_limit": 14
+  },
+  "primitive": "Keccak-800",
+  "primitive_family": "permutation",
+  "tier": "extended"
+}

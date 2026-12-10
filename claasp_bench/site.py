@@ -924,6 +924,7 @@ function readableCategory(value) {
     maxsat_overnight: "MaxSAT overnight",
     solver_options_screen: "Solver options screen",
     solver_options_confirmation: "Solver options confirmation",
+    kissat_keccak_options: "Kissat Keccak-800 options",
     minimize_active_sboxes: "Minimize active S-boxes",
     decide_weight_threshold: "Decide weight threshold",
   };
