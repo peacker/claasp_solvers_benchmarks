@@ -228,6 +228,33 @@ to check the MIPLIB completion gate, dry-run the manifests, and start
 calibration. Any returned witness is checked against the exported model
 and replayed against CLAASP's component semantics outside the solver timer.
 
+## First trail comparison
+
+The frozen manifests in `benchmarks/trail-comparison-01/` define 18
+instances at 1, 4, 8, and 32 physical cores, with one 300-second trial per
+solver configuration. The five cases whose fastest conclusive calibration
+time fell in 10–120 seconds run first at each core budget. The batch includes
+free-endpoint linear and differential optimization on PRESENT at 7 rounds
+and SIMON at 10 rounds. The differential models fix the key difference
+to zero. Linear block-cipher models fix the key value to zero.
+
+For PRESENT-7, SIMON-10, and Ascon-2, the manifests also fix both masks to
+a verified optimal trail from calibration. Each includes direct optimization
+and feasibility at its proved weight and one below it. DES uses exact
+weight-at-most-8 feasibility on all three calibrated round counts.
+
+Optimization uses Innovium, Gurobi, SCIP, and Open-WBO. Feasibility uses
+Innovium, Gurobi, Kissat, and Chuffed. Open-WBO, Kissat, and Chuffed use
+seeded portfolios at multiple cores. Gurobi runs through 8 cores. The 270
+serial trials allocate at most 22 hours and 30 minutes of solver time, plus
+setup and verification.
+
+Use the trail exporter above with `benchmarks/trail-comparison-01` to stage
+the exact models. The first comparison uses the same staging layout and
+launches with `scripts/run-bare-metal-trail-comparison.sh STAGED_ROOT SUITE_ROOT`.
+The launcher stages the existing SCIP and portfolio adapters with 4-core
+support alongside the original suite.
+
 ## Solver configurations and the Gurobi strategy sweep
 
 A staged bare-metal manifest can run multiple named configurations of one

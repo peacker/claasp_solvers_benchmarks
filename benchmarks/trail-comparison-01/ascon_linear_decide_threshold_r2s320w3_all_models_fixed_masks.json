@@ -1,0 +1,169 @@
+[
+  {
+    "id": "trail_comparison_01_01c_18_ascon-linear-02r-fixed-w03",
+    "tier": "extended",
+    "primitive": "Ascon",
+    "primitive_family": "permutation",
+    "goal": "decide_weight_threshold",
+    "analysis": "linear",
+    "parameters": {
+      "variant": "ascon",
+      "number_of_rounds": 2,
+      "construction": "SPN",
+      "nonlinear_operations": [
+        "sbox"
+      ],
+      "endpoints": "fixed",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_absolute_correlation",
+      "state_bit_size": 320,
+      "input_mask": "0x200000000810000000000000000000000000000000000000200000000810000000000000000000",
+      "output_mask": "0xc53d1c96ecd5fc13953bbde612d6a420000000000000000",
+      "mask_reference": "linear_calibration_03_ascon-linear-02r/open-wbo",
+      "weight_limit": 3
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 1,
+      "seed": 1,
+      "source_case": "ascon-linear-02r-fixed-w03",
+      "engines": [
+        "innovium",
+        "gurobi",
+        "kissat",
+        "chuffed"
+      ],
+      "weight_limit": 3,
+      "expected_status": "unsat"
+    },
+    "campaign": "trail_comparison_01"
+  },
+  {
+    "id": "trail_comparison_01_04c_18_ascon-linear-02r-fixed-w03",
+    "tier": "extended",
+    "primitive": "Ascon",
+    "primitive_family": "permutation",
+    "goal": "decide_weight_threshold",
+    "analysis": "linear",
+    "parameters": {
+      "variant": "ascon",
+      "number_of_rounds": 2,
+      "construction": "SPN",
+      "nonlinear_operations": [
+        "sbox"
+      ],
+      "endpoints": "fixed",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_absolute_correlation",
+      "state_bit_size": 320,
+      "input_mask": "0x200000000810000000000000000000000000000000000000200000000810000000000000000000",
+      "output_mask": "0xc53d1c96ecd5fc13953bbde612d6a420000000000000000",
+      "mask_reference": "linear_calibration_03_ascon-linear-02r/open-wbo",
+      "weight_limit": 3
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 4,
+      "seed": 1,
+      "source_case": "ascon-linear-02r-fixed-w03",
+      "engines": [
+        "innovium",
+        "gurobi",
+        "kissat",
+        "chuffed"
+      ],
+      "weight_limit": 3,
+      "expected_status": "unsat"
+    },
+    "campaign": "trail_comparison_01"
+  },
+  {
+    "id": "trail_comparison_01_08c_18_ascon-linear-02r-fixed-w03",
+    "tier": "extended",
+    "primitive": "Ascon",
+    "primitive_family": "permutation",
+    "goal": "decide_weight_threshold",
+    "analysis": "linear",
+    "parameters": {
+      "variant": "ascon",
+      "number_of_rounds": 2,
+      "construction": "SPN",
+      "nonlinear_operations": [
+        "sbox"
+      ],
+      "endpoints": "fixed",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_absolute_correlation",
+      "state_bit_size": 320,
+      "input_mask": "0x200000000810000000000000000000000000000000000000200000000810000000000000000000",
+      "output_mask": "0xc53d1c96ecd5fc13953bbde612d6a420000000000000000",
+      "mask_reference": "linear_calibration_03_ascon-linear-02r/open-wbo",
+      "weight_limit": 3
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 8,
+      "seed": 1,
+      "source_case": "ascon-linear-02r-fixed-w03",
+      "engines": [
+        "innovium",
+        "gurobi",
+        "kissat",
+        "chuffed"
+      ],
+      "weight_limit": 3,
+      "expected_status": "unsat"
+    },
+    "campaign": "trail_comparison_01"
+  },
+  {
+    "id": "trail_comparison_01_32c_18_ascon-linear-02r-fixed-w03",
+    "tier": "extended",
+    "primitive": "Ascon",
+    "primitive_family": "permutation",
+    "goal": "decide_weight_threshold",
+    "analysis": "linear",
+    "parameters": {
+      "variant": "ascon",
+      "number_of_rounds": 2,
+      "construction": "SPN",
+      "nonlinear_operations": [
+        "sbox"
+      ],
+      "endpoints": "fixed",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_absolute_correlation",
+      "state_bit_size": 320,
+      "input_mask": "0x200000000810000000000000000000000000000000000000200000000810000000000000000000",
+      "output_mask": "0xc53d1c96ecd5fc13953bbde612d6a420000000000000000",
+      "mask_reference": "linear_calibration_03_ascon-linear-02r/open-wbo",
+      "weight_limit": 3
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 32,
+      "seed": 1,
+      "source_case": "ascon-linear-02r-fixed-w03",
+      "engines": [
+        "innovium",
+        "kissat",
+        "chuffed"
+      ],
+      "weight_limit": 3,
+      "expected_status": "unsat"
+    },
+    "campaign": "trail_comparison_01"
+  }
+]

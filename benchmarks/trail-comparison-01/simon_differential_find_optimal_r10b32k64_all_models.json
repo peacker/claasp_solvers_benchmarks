@@ -1,0 +1,161 @@
+[
+  {
+    "id": "trail_comparison_01_01c_09_simon-32-64-differential-10r",
+    "tier": "extended",
+    "primitive": "SIMON-32/64",
+    "primitive_family": "Feistel",
+    "goal": "minimize_trail_weight",
+    "analysis": "differential",
+    "parameters": {
+      "variant": "simon-32-64",
+      "number_of_rounds": 10,
+      "construction": "Feistel",
+      "nonlinear_operations": [
+        "and"
+      ],
+      "endpoints": "free",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_differential_probability",
+      "block_bit_size": 32,
+      "key_bit_size": 64,
+      "fixed_input_differences": {
+        "key": 0
+      }
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 1,
+      "seed": 1,
+      "source_case": "simon-32-64-differential-10r",
+      "engines": [
+        "innovium",
+        "gurobi",
+        "scip",
+        "open-wbo"
+      ]
+    },
+    "campaign": "trail_comparison_01"
+  },
+  {
+    "id": "trail_comparison_01_04c_09_simon-32-64-differential-10r",
+    "tier": "extended",
+    "primitive": "SIMON-32/64",
+    "primitive_family": "Feistel",
+    "goal": "minimize_trail_weight",
+    "analysis": "differential",
+    "parameters": {
+      "variant": "simon-32-64",
+      "number_of_rounds": 10,
+      "construction": "Feistel",
+      "nonlinear_operations": [
+        "and"
+      ],
+      "endpoints": "free",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_differential_probability",
+      "block_bit_size": 32,
+      "key_bit_size": 64,
+      "fixed_input_differences": {
+        "key": 0
+      }
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 4,
+      "seed": 1,
+      "source_case": "simon-32-64-differential-10r",
+      "engines": [
+        "innovium",
+        "gurobi",
+        "scip",
+        "open-wbo"
+      ]
+    },
+    "campaign": "trail_comparison_01"
+  },
+  {
+    "id": "trail_comparison_01_08c_09_simon-32-64-differential-10r",
+    "tier": "extended",
+    "primitive": "SIMON-32/64",
+    "primitive_family": "Feistel",
+    "goal": "minimize_trail_weight",
+    "analysis": "differential",
+    "parameters": {
+      "variant": "simon-32-64",
+      "number_of_rounds": 10,
+      "construction": "Feistel",
+      "nonlinear_operations": [
+        "and"
+      ],
+      "endpoints": "free",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_differential_probability",
+      "block_bit_size": 32,
+      "key_bit_size": 64,
+      "fixed_input_differences": {
+        "key": 0
+      }
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 8,
+      "seed": 1,
+      "source_case": "simon-32-64-differential-10r",
+      "engines": [
+        "innovium",
+        "gurobi",
+        "scip",
+        "open-wbo"
+      ]
+    },
+    "campaign": "trail_comparison_01"
+  },
+  {
+    "id": "trail_comparison_01_32c_09_simon-32-64-differential-10r",
+    "tier": "extended",
+    "primitive": "SIMON-32/64",
+    "primitive_family": "Feistel",
+    "goal": "minimize_trail_weight",
+    "analysis": "differential",
+    "parameters": {
+      "variant": "simon-32-64",
+      "number_of_rounds": 10,
+      "construction": "Feistel",
+      "nonlinear_operations": [
+        "and"
+      ],
+      "endpoints": "free",
+      "input_condition": "nonzero",
+      "weight_definition": "negative_log2_differential_probability",
+      "block_bit_size": 32,
+      "key_bit_size": 64,
+      "fixed_input_differences": {
+        "key": 0
+      }
+    },
+    "execution": {
+      "runner": "bare_metal",
+      "solver": "explicit",
+      "kind": "staged_model",
+      "timeout_seconds": 300,
+      "num_threads": 32,
+      "seed": 1,
+      "source_case": "simon-32-64-differential-10r",
+      "engines": [
+        "innovium",
+        "scip",
+        "open-wbo"
+      ]
+    },
+    "campaign": "trail_comparison_01"
+  }
+]
