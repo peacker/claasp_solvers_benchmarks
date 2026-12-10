@@ -343,6 +343,9 @@ across the original pilot, follow-up, and one-core MaxSAT comparison.
 
 ## Comparing results on the dashboard
 
+Open **Guide** for a short introduction to the filters, comparison plots, and
+database export.
+
 The **Dashboard** supports minimum trail weight, minimum active S-box count,
 weight-threshold decisions, and archived trail searches and fixed-weight
 enumeration. Each task has two table-free views.
