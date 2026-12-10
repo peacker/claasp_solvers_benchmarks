@@ -1,0 +1,35 @@
+{
+  "analysis": "differential",
+  "campaign": "solver_options_confirmation",
+  "execution": {
+    "expected_status": null,
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "open-wbo",
+    "source_case": "present-80-differential-08r",
+    "timeout_seconds": 300
+  },
+  "goal": "minimize_trail_weight",
+  "id": "solver_options_confirmation_present-80-differential-08r",
+  "input_sha256": "348456840a3ea43e9c238dd7a03c21afba299b7bec4892cf755eaaee3efb805a",
+  "parameters": {
+    "block_bit_size": 64,
+    "construction": "SPN",
+    "endpoints": "free",
+    "fixed_input_differences": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "key_bit_size": 80,
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 8,
+    "variant": "present-80",
+    "weight_definition": "negative_log2_probability"
+  },
+  "primitive": "PRESENT",
+  "primitive_family": "bit_based_SPN",
+  "tier": "extended"
+}

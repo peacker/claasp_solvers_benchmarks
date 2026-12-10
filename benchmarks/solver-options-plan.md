@@ -43,16 +43,27 @@ one day. Use seeded portfolios for scaling single-threaded solvers.
   Keccak-800 threshold-22 case.
 - **Kissat confirmation** uses six fresh fixed-mask pairs across PRESENT,
   SIMON and Ascon. For each endpoint pair, include a threshold with a
-  verified trail and one below its proved minimum. Freeze the pairs
-  before scoring the screen.
+  verified trail and one below its minimum feasible integer threshold.
+  The confirmation manifest freezes two endpoint pairs per primitive,
+  sampled with a fixed seed at six PRESENT rounds, nine SIMON rounds
+  and two Ascon rounds. Kissat and Z3 agree on the lower decisions.
 - **Open-WBO screen** uses the nine optimization cases from the first
   trail comparison and SPECK-32/64 differential cases at 5, 7 and
   8 rounds.
 - **Open-WBO confirmation** uses PRESENT at 6 and 8 rounds in both
   differential and linear analysis, SIMON at 9 and 11 rounds in both
   analyses, two new fixed-mask Ascon cases, and SPECK-32/64 at 10 and
-  11 rounds. Smoke-check the models and predeclare the confirmation
-  manifests before inspecting the option rankings.
+  11 rounds. The confirmation manifests fix the exact endpoints and
+  input hashes before any confirmation timing. The endpoint generation
+  procedure uses the case parameters and a fixed seed and was run after
+  the screening results were known.
+
+The confirmation compares Kissat default, `--sat`, and `--unsat`;
+Open-WBO default, `-no-lcm`, and `-no-lcm -rnd-freq=0`. The Open-WBO
+default is the existing campaign baseline with `-rnd-freq=0.01`.
+In the dashboard, use the **Solver options screen** campaign with
+**Decide weight threshold** for Kissat or **Minimize trail weight** for
+Open-WBO. The **Solver Configuration** filter selects named variants.
 
 ## Comparison and publication
 

@@ -43,6 +43,7 @@ TAXONOMY = {
     "runner": [
         "docker",
         "bare_metal",
+        "container",
         "synthetic",
     ],
     "kind": [

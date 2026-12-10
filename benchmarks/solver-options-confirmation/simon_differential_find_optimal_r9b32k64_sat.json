@@ -1,0 +1,35 @@
+{
+  "analysis": "differential",
+  "campaign": "solver_options_confirmation",
+  "execution": {
+    "expected_status": null,
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "open-wbo",
+    "source_case": "simon-32-64-differential-09r",
+    "timeout_seconds": 300
+  },
+  "goal": "minimize_trail_weight",
+  "id": "solver_options_confirmation_simon-32-64-differential-09r",
+  "input_sha256": "1fe254801b901661723ce7258985d04df666da0e383450515befce3329afee73",
+  "parameters": {
+    "block_bit_size": 32,
+    "construction": "Feistel",
+    "endpoints": "free",
+    "fixed_input_differences": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "key_bit_size": 64,
+    "nonlinear_operations": [
+      "and"
+    ],
+    "number_of_rounds": 9,
+    "variant": "simon-32-64",
+    "weight_definition": "negative_log2_probability"
+  },
+  "primitive": "SIMON-32/64",
+  "primitive_family": "Feistel",
+  "tier": "extended"
+}

@@ -758,7 +758,8 @@ function cpuArchitecture(record) {
 
 function architecture(record) {
   const machine = record.execution.machine || {};
-  return [cpuArchitecture(record), `cores=${fmtValue(coreBudget(record))}`, machine.platform]
+  const environment = record.execution.runner === "container" ? "container" : null;
+  return [cpuArchitecture(record), environment, `cores=${fmtValue(coreBudget(record))}`, machine.platform]
     .filter(Boolean).join("; ");
 }
 
@@ -921,6 +922,8 @@ function readableCategory(value) {
     bare_metal_followup: "Bare-metal follow-up",
     maxsat_primary: "MaxSAT primary",
     maxsat_overnight: "MaxSAT overnight",
+    solver_options_screen: "Solver options screen",
+    solver_options_confirmation: "Solver options confirmation",
     minimize_active_sboxes: "Minimize active S-boxes",
     decide_weight_threshold: "Decide weight threshold",
   };

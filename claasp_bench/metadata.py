@@ -31,6 +31,7 @@ def machine_metadata() -> dict:
 
 BARE_METAL_RUNNER = "bare_metal"
 BARE_METAL_PLATFORM = "AMD EPYC 7763 bare metal"
+CONTAINER_PLATFORM = "AMD EPYC 7763 container"
 
 
 STAGED_SIZES = {

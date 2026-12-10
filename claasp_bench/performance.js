@@ -65,8 +65,9 @@ function conclusiveResult(record) {
     result = {label: "Verified optimum", answer: "optimum", value: witness.objective};
   } else if (record.goal === "decide_weight_threshold") {
     const limit = record.parameters?.weight_limit;
-    if (record.status === "sat" && witness?.valid && Number.isFinite(witness.objective) &&
-        Number.isFinite(limit) && witness.objective <= limit + 1e-6) {
+    const measuredWeight = Number.isFinite(witness?.objective) && witness.objective <= limit + 1e-6;
+    const checkedThreshold = witness?.threshold_satisfied === true && verification?.threshold === limit;
+    if (record.status === "sat" && witness?.valid && Number.isFinite(limit) && (measuredWeight || checkedThreshold)) {
       seconds = timing.time_to_first_solution_seconds ?? timing.wall_time_seconds;
       result = {label: "Verified feasible trail", answer: "sat"};
     }

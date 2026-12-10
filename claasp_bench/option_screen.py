@@ -152,7 +152,7 @@ def run_trial(solver, command, source, destination, seconds, timer):
     }
 
 
-def control(root, solver, binary, timer):
+def control(root, solver, binary, timer, configurations):
     cases = {
         "kissat": [("sat", "p cnf 1 1\n1 0\n"), ("unsat", "p cnf 1 2\n1 0\n-1 0\n")],
         "open-wbo": [("optimal", "p wcnf 1 2 3\n3 1 0\n2 -1 0\n")],
@@ -161,7 +161,7 @@ def control(root, solver, binary, timer):
     for expected, contents in cases[solver]:
         source = root / f"control-{expected}.{cases_suffix(solver)}"
         source.write_text(contents)
-        for name, options in OPTIONS[solver].items():
+        for name, options in configurations.items():
             command = solver_command(solver, binary, options, 1, source)
             result = run_trial(solver, command, source, root / "control" / expected / name, 10, timer)
             if result["status"] != expected or (expected == "optimal" and result["objective"] != 2):
@@ -187,10 +187,15 @@ def campaign(root):
         raise ValueError("binary digest mismatch")
     if len(plan["cases"]) != 12:
         raise ValueError("expected twelve cases")
+    names = plan.get("configurations", list(OPTIONS[solver]))
+    if len(names) != len(set(names)) or "default" not in names or len(names) < 2:
+        raise ValueError("expected a distinct list of configurations including the default")
+    configurations = {name: OPTIONS[solver][name] for name in names}
     properties = {**plan, "platform": platform.platform(), "affinity": sorted(affinity),
-                  "started_at": now(), "trials": 144, "timer_sha256": sha256_file(timer)}
+                  "started_at": now(), "trials": len(plan["cases"]) * len(names) * len(SEEDS),
+                  "timer_sha256": sha256_file(timer)}
     write_json(root / "campaign.json", properties)
-    control(root, solver, binary, timer)
+    control(root, solver, binary, timer, configurations)
     for case in plan["cases"]:
         source = root / "models" / f"{case['id']}.{cases_suffix(solver)}"
         if sha256_file(source) != case["sha256"]:
@@ -201,7 +206,7 @@ def campaign(root):
     rng.shuffle(blocks)
     for case, seed in blocks:
         source = root / "models" / f"{case['id']}.{cases_suffix(solver)}"
-        configs = list(OPTIONS[solver].items())
+        configs = list(configurations.items())
         rng.shuffle(configs)
         for name, options in configs:
             trial = root / "runs" / case["id"] / str(seed) / name

@@ -1,0 +1,38 @@
+{
+  "analysis": "linear",
+  "campaign": "solver_options_confirmation",
+  "execution": {
+    "expected_status": "unsat",
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "kissat",
+    "source_case": "simon-32-64-linear-09r-fixed-s1-w13",
+    "timeout_seconds": 300
+  },
+  "goal": "decide_weight_threshold",
+  "id": "solver_options_confirmation_simon-32-64-linear-09r-fixed-s1-w13",
+  "input_sha256": "c76705bf4c9d22a982508b6d21b9b7a821031d34bd7b142fefc5d01e24536f4b",
+  "parameters": {
+    "block_bit_size": 32,
+    "construction": "Feistel",
+    "endpoints": "fixed",
+    "fixed_inputs": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "input_mask": "0x2890002",
+    "key_bit_size": 64,
+    "nonlinear_operations": [
+      "and"
+    ],
+    "number_of_rounds": 9,
+    "output_mask": "0x8000",
+    "variant": "simon-32-64",
+    "weight_definition": "negative_log2_absolute_correlation",
+    "weight_limit": 13
+  },
+  "primitive": "SIMON-32/64",
+  "primitive_family": "Feistel",
+  "tier": "extended"
+}

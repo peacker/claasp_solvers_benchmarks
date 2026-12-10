@@ -1,0 +1,33 @@
+{
+  "analysis": "linear",
+  "campaign": "solver_options_confirmation",
+  "execution": {
+    "expected_status": null,
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "open-wbo",
+    "source_case": "ascon-linear-02r-fixed-s1",
+    "timeout_seconds": 300
+  },
+  "goal": "minimize_trail_weight",
+  "id": "solver_options_confirmation_ascon-linear-02r-fixed-s1",
+  "input_sha256": "b38999045d4fe930d87798096a486310c1259c8214c542ed9c1cab4c48591668",
+  "parameters": {
+    "construction": "SPN",
+    "endpoints": "fixed",
+    "input_condition": "nonzero",
+    "input_mask": "0x400000000000000000000000000000000000000000000000400000001020000000000000102",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 2,
+    "output_mask": "0xf8218a7a392dd9ab48472a777bcc25ad0000000000000000",
+    "state_bit_size": 320,
+    "variant": "ascon",
+    "weight_definition": "negative_log2_absolute_correlation"
+  },
+  "primitive": "Ascon",
+  "primitive_family": "permutation",
+  "tier": "extended"
+}
