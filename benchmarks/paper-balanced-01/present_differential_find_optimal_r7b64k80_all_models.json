@@ -1,0 +1,58 @@
+{
+  "analysis": "differential",
+  "calibration": {
+    "id": "trail_comparison_01_01c_08_present-80-differential-07r",
+    "solver": "open-wbo",
+    "wall_seconds": 118.51
+  },
+  "campaign": "paper_balanced_01",
+  "execution": {
+    "engines": [
+      "kissat",
+      "open-wbo",
+      "z3",
+      "chuffed",
+      "cp-sat",
+      "scip",
+      "roundingsat"
+    ],
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "explicit",
+    "source_case": "present-80-differential-07r",
+    "timeout_seconds": 300
+  },
+  "goal": "minimize_trail_weight",
+  "id": "paper_balanced_01_present-80-differential-07r",
+  "input_sha256": {
+    "columns.json": "8d51ece73191afc8dfba69dd60c545251d7495de48066b25c3b2fa49bf3fde62",
+    "model.cnf": "dcafa6b20cdefc89746aa97b2c2102ccbeaf3a63d04a28455925a9328f567286",
+    "model.lp": "39b463eb2b71a95637e5cb19f558476f546eac1b1be0951c73f2f855bc93f0af",
+    "model.mzn": "b2f400bc488baf616c5f4db5791ba993d054aeb6794ab823803f31abeb903335",
+    "model.opb": "9331a6fc84ec89bde747be51fdab44dc4e0de2fc1ad6fd44d947deeae5535193",
+    "model.wcnf": "a6b5f9e51e07ac4332abc803e4276e38980fdf7a32d8a5b2bae6939a3b4cc624",
+    "objective.json": "d9122b31e98e265f388be5b156c7985c929aa0a38289ca5ea933b7c147cf0c8b",
+    "optimize.smt2": "68ca8cab1d69b117868ebcaaf2b96ce19ffb0e5318bbf8db82550627904c839a"
+  },
+  "parameters": {
+    "block_bit_size": 64,
+    "construction": "SPN",
+    "endpoints": "free",
+    "fixed_input_differences": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "key_bit_size": 80,
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 7,
+    "variant": "present-80",
+    "weight_definition": "negative_log2_differential_probability"
+  },
+  "primitive": "PRESENT",
+  "primitive_family": "bit_based_SPN",
+  "reference_optimum": 28,
+  "tier": "extended"
+}

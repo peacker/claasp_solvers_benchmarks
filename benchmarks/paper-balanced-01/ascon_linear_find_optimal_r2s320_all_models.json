@@ -1,0 +1,54 @@
+{
+  "analysis": "linear",
+  "calibration": {
+    "id": "trail_comparison_01_01c_07_ascon-linear-02r",
+    "solver": "gurobi",
+    "wall_seconds": 108.62
+  },
+  "campaign": "paper_balanced_01",
+  "execution": {
+    "engines": [
+      "kissat",
+      "open-wbo",
+      "z3",
+      "chuffed",
+      "cp-sat",
+      "scip",
+      "roundingsat"
+    ],
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "explicit",
+    "source_case": "ascon-linear-02r",
+    "timeout_seconds": 300
+  },
+  "goal": "minimize_trail_weight",
+  "id": "paper_balanced_01_ascon-linear-02r",
+  "input_sha256": {
+    "columns.json": "bba870827f6c5cb9ab046f03d841d5c4b14ecaa077137d87340aad0e2b45460d",
+    "model.cnf": "ac2d127951e8254d2e3ce02ec37827e2d544571a613f59a649a231e29a4ee323",
+    "model.lp": "08acdeee65d4bd6fa7cd64e4ed6b2065e9d637808f2d0a4a3ac6a606ec2c47bf",
+    "model.mzn": "aa46fb77d2c1fea4386fecea4b55259ccbc377d102dc13526752eeb984e504e8",
+    "model.opb": "156ef23cc255a56f9d80bfe76589794423b4acdb1f3ee3a12da9f267fff79930",
+    "model.wcnf": "d39c24862ea3359164e1e11c53090bc6cf0483c84936e1b826155d4383d47578",
+    "objective.json": "d6b8f1a41e7623760abf6113afed878c7d1cd6b0d27cb8bd75a9e9651fcfb4a3",
+    "optimize.smt2": "f4c08299a0776f91105334226393996e1a8a96bf2f04c7cfc45b84f67de8806b"
+  },
+  "parameters": {
+    "construction": "SPN",
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 2,
+    "state_bit_size": 320,
+    "variant": "ascon",
+    "weight_definition": "negative_log2_absolute_correlation"
+  },
+  "primitive": "Ascon",
+  "primitive_family": "permutation",
+  "reference_optimum": 4,
+  "tier": "extended"
+}

@@ -30,3 +30,15 @@ options, model identity, verification level, outcome and budget,
 link to the reproducible records, and the next test that could
 change the conclusion. Keep the earlier observation when adding a
 new cohort, so changes in scope remain visible.
+
+## Balanced minimum-weight pilot
+
+**E10 · Q1 · Partial.** The first balanced cohort is running on six
+calibrated free-endpoint cases. Kissat, Open-WBO, Z3, Chuffed, CP-SAT,
+SCIP, and RoundingSat each reached the known optimum of 4 on the
+common fixed-endpoint Ascon control on both servers. Timed results
+are checkpointed after clause and objective replay and a comparison
+with the frozen reference. This closes the launch control check.
+Complete the 42 timed trials and select a disjoint cohort before
+using the campaign to support a paper recommendation.
+[Protocol and cases](paper-balanced-01.md)
