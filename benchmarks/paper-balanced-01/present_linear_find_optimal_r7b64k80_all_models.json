@@ -1,0 +1,58 @@
+{
+  "analysis": "linear",
+  "calibration": {
+    "id": "trail_comparison_01_01c_02_present-80-linear-07r",
+    "solver": "open-wbo",
+    "wall_seconds": 23.23
+  },
+  "campaign": "paper_balanced_01",
+  "execution": {
+    "engines": [
+      "kissat",
+      "open-wbo",
+      "z3",
+      "chuffed",
+      "cp-sat",
+      "scip",
+      "roundingsat"
+    ],
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "explicit",
+    "source_case": "present-80-linear-07r",
+    "timeout_seconds": 300
+  },
+  "goal": "minimize_trail_weight",
+  "id": "paper_balanced_01_present-80-linear-07r",
+  "input_sha256": {
+    "columns.json": "8eb17a7650309420d2fa9a2e2c21d2436ad371f671bb0a976fb53f03bf202072",
+    "model.cnf": "a72fe9d084151e73f7257c4e473193c404364710bc9ebdafbd147039fb7df767",
+    "model.lp": "64650a5512b378d5cc7d615d3ce0fa9130822c3354df6f1a503f82fc0b2a4aa2",
+    "model.mzn": "1b73e3075d2193c862494e2b03fe2ee660db11b92b0aea67f525bbde024226ab",
+    "model.opb": "34a21ec594a662636a1698e3739ff74b168273fe890daba64f7c7b6cce31ac37",
+    "model.wcnf": "cfd9ed56150f2531f8c7eb252eaca6b19a86f8e5dada19027e62e9d4d08f303f",
+    "objective.json": "24c85506a49bf144bcf87042b6eda898ec44743bfc805134e2d6a8448de4e657",
+    "optimize.smt2": "c3991e8aa48c85577e1dbd0f7cc501fd57f6af6e5123307ed320fb2f641aacb4"
+  },
+  "parameters": {
+    "block_bit_size": 64,
+    "construction": "SPN",
+    "endpoints": "free",
+    "fixed_inputs": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "key_bit_size": 80,
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 7,
+    "variant": "present-80",
+    "weight_definition": "negative_log2_absolute_correlation"
+  },
+  "primitive": "PRESENT",
+  "primitive_family": "bit_based_SPN",
+  "reference_optimum": 12,
+  "tier": "extended"
+}

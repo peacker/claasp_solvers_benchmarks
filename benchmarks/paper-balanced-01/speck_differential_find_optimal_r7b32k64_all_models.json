@@ -1,0 +1,54 @@
+{
+  "analysis": "differential",
+  "calibration": {
+    "id": "maxsat_primary_02_speck-07",
+    "solver": "open-wbo",
+    "wall_seconds": 25.56
+  },
+  "campaign": "paper_balanced_01",
+  "execution": {
+    "engines": [
+      "kissat",
+      "open-wbo",
+      "z3",
+      "chuffed",
+      "cp-sat",
+      "scip",
+      "roundingsat"
+    ],
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "container",
+    "solver": "explicit",
+    "source_case": "speck-07",
+    "timeout_seconds": 300
+  },
+  "goal": "minimize_trail_weight",
+  "id": "paper_balanced_01_speck-07",
+  "input_sha256": {
+    "columns.json": "8c4a97d22319d2aecdb9ad366ea1dc1b28c7ee4b7ddf92e97c1688e073936eb5",
+    "model.cnf": "c583954822c5f44524164705591f23bf2481170ad93815fb440e829de924923a",
+    "model.lp": "92666baeff5afe625f5c564e01c95bae20fdfb84cdf640665b24530d53264cbf",
+    "model.mzn": "ee9e94ce9920d42275733f9248b714e0defe720f5c07b71ddca369a6a1a92c0c",
+    "model.opb": "d2e3e825d90992be728c105ebe4bddcacf05e69370c0a531b94c4ccc59646d08",
+    "model.wcnf": "18f36b1789dc467f4f20829d499fbb240a53c5331d249cb52a66453c73cb9c2b",
+    "objective.json": "b9d781fb6582d11886c76c2e5ace0ca80217fb46b9ee85d4bc69266c0a9399d8",
+    "optimize.smt2": "db00f84801f073e7ad1b9e792449f242efe7a94d4ad01dd97e8b480a20e3084c"
+  },
+  "parameters": {
+    "block_bit_size": 32,
+    "construction": "ARX_round_function",
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "key_bit_size": 64,
+    "key_difference": "zero",
+    "nonlinear_operations": [
+      "modular_addition"
+    ],
+    "number_of_rounds": 7
+  },
+  "primitive": "Speck-32/64",
+  "primitive_family": "ARX",
+  "reference_optimum": 18,
+  "tier": "extended"
+}
