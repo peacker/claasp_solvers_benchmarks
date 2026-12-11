@@ -295,6 +295,11 @@ The [Kissat and Open-WBO study plan](benchmarks/solver-options-plan.md)
 specifies the option screen, held-out confirmation, core scaling, and
 time budgets. Keep container timings in their own campaign.
 
+The [paper research plan](benchmarks/paper-research-plan.md) defines the
+solver panels, questions, comparison cohorts, and evidence required
+for a recommendation. Record scoped observations and remaining tests
+in the [evidence register](benchmarks/paper-evidence.md).
+
 To compare the projected trail sets of the fixed-mask Chuffed and Z3
 models, create a validation capsule from the verified model exports:
 
