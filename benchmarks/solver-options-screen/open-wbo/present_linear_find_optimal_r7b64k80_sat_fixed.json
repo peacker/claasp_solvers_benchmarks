@@ -1,0 +1,38 @@
+{
+  "primitive": "PRESENT",
+  "primitive_family": "bit_based_SPN",
+  "analysis": "linear",
+  "goal": "minimize_trail_weight",
+  "tier": "extended",
+  "parameters": {
+    "block_bit_size": 64,
+    "construction": "SPN",
+    "endpoints": "fixed",
+    "fixed_inputs": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "input_mask": "0xb000000000",
+    "key_bit_size": 80,
+    "mask_reference": "linear_calibration_05_present-80-linear-07r/open-wbo",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 7,
+    "output_mask": "0x8000800000008000",
+    "variant": "present-80",
+    "weight_definition": "negative_log2_absolute_correlation"
+  },
+  "id": "solver_options_screen_present-80-linear-07r-fixed",
+  "campaign": "solver_options_screen",
+  "input_sha256": "145232553e82153984b169f44f9dbdf4c3efbc932b369cd97044b59e30d13b51",
+  "execution": {
+    "runner": "container",
+    "kind": "staged_model",
+    "solver": "open-wbo",
+    "source_case": "present-80-linear-07r-fixed",
+    "num_threads": 1,
+    "timeout_seconds": 300,
+    "expected_status": "optimum"
+  }
+}

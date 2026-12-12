@@ -1,0 +1,35 @@
+{
+  "primitive": "Ascon",
+  "primitive_family": "permutation",
+  "analysis": "linear",
+  "goal": "decide_weight_threshold",
+  "tier": "extended",
+  "parameters": {
+    "construction": "SPN",
+    "endpoints": "fixed",
+    "input_condition": "nonzero",
+    "input_mask": "0x200000000810000000000000000000000000000000000000200000000810000000000000000000",
+    "mask_reference": "linear_calibration_03_ascon-linear-02r/open-wbo",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 2,
+    "output_mask": "0xc53d1c96ecd5fc13953bbde612d6a420000000000000000",
+    "state_bit_size": 320,
+    "variant": "ascon",
+    "weight_definition": "negative_log2_absolute_correlation",
+    "weight_limit": 4
+  },
+  "id": "solver_options_screen_ascon-linear-02r-fixed-w04",
+  "campaign": "solver_options_screen",
+  "input_sha256": "0eeb0cae163ee91d14990a15715139b6f4529979ef0911b29115b700a573b373",
+  "execution": {
+    "runner": "container",
+    "kind": "staged_model",
+    "solver": "kissat",
+    "source_case": "ascon-linear-02r-fixed-w04",
+    "num_threads": 1,
+    "timeout_seconds": 300,
+    "expected_status": "sat"
+  }
+}

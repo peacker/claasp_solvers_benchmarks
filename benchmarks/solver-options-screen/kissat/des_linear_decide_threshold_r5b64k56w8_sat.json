@@ -1,0 +1,37 @@
+{
+  "primitive": "DES",
+  "primitive_family": "Feistel",
+  "analysis": "linear",
+  "goal": "decide_weight_threshold",
+  "tier": "extended",
+  "parameters": {
+    "block_bit_size": 64,
+    "construction": "Feistel",
+    "endpoints": "free",
+    "fixed_inputs": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "key_bit_size": 56,
+    "key_input_bit_size": 64,
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 5,
+    "variant": "des",
+    "weight_definition": "negative_log2_absolute_correlation",
+    "weight_limit": 8
+  },
+  "id": "solver_options_screen_des-linear-05r-w08",
+  "campaign": "solver_options_screen",
+  "input_sha256": "a23b706a38ff6e8d14e21dd32053a18d8653c556dae7f30b458194f83895aa1f",
+  "execution": {
+    "runner": "container",
+    "kind": "staged_model",
+    "solver": "kissat",
+    "source_case": "des-linear-05r-w08",
+    "num_threads": 1,
+    "timeout_seconds": 300,
+    "expected_status": null
+  }
+}

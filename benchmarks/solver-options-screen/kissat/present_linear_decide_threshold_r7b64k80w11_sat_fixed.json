@@ -1,0 +1,39 @@
+{
+  "primitive": "PRESENT",
+  "primitive_family": "bit_based_SPN",
+  "analysis": "linear",
+  "goal": "decide_weight_threshold",
+  "tier": "extended",
+  "parameters": {
+    "block_bit_size": 64,
+    "construction": "SPN",
+    "endpoints": "fixed",
+    "fixed_inputs": {
+      "key": 0
+    },
+    "input_condition": "nonzero",
+    "input_mask": "0xb000000000",
+    "key_bit_size": 80,
+    "mask_reference": "linear_calibration_05_present-80-linear-07r/open-wbo",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 7,
+    "output_mask": "0x8000800000008000",
+    "variant": "present-80",
+    "weight_definition": "negative_log2_absolute_correlation",
+    "weight_limit": 11
+  },
+  "id": "solver_options_screen_present-80-linear-07r-fixed-w11",
+  "campaign": "solver_options_screen",
+  "input_sha256": "4a65d5186c9c4c9d804764eb8467de4f110867c69aa1d2a88970b1a664d4a1eb",
+  "execution": {
+    "runner": "container",
+    "kind": "staged_model",
+    "solver": "kissat",
+    "source_case": "present-80-linear-07r-fixed-w11",
+    "num_threads": 1,
+    "timeout_seconds": 300,
+    "expected_status": "unsat"
+  }
+}

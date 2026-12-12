@@ -1,0 +1,36 @@
+{
+  "primitive": "Speck-32/64",
+  "primitive_family": "ARX",
+  "analysis": "differential",
+  "goal": "minimize_trail_weight",
+  "tier": "extended",
+  "parameters": {
+    "block_bit_size": 32,
+    "construction": "ARX_round_function",
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "key_bit_size": 64,
+    "key_difference": "zero",
+    "nonlinear_operations": [
+      "modular_addition"
+    ],
+    "number_of_rounds": 8,
+    "variant": "speck-32-64",
+    "fixed_input_differences": {
+      "key": 0
+    }
+  },
+  "input_encoding": "speck-suite-cnf",
+  "id": "solver_options_screen_speck-08",
+  "campaign": "solver_options_screen",
+  "input_sha256": "a76c98c3576211d79eeb7413cc20f957cff934d05493ee75063602ed784cf861",
+  "execution": {
+    "runner": "container",
+    "kind": "staged_model",
+    "solver": "open-wbo",
+    "source_case": "speck-08",
+    "num_threads": 1,
+    "timeout_seconds": 300,
+    "expected_status": null
+  }
+}

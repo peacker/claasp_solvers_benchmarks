@@ -1,0 +1,37 @@
+{
+  "primitive": "Speck-32/64",
+  "primitive_family": "ARX",
+  "analysis": "differential",
+  "goal": "decide_weight_threshold",
+  "tier": "extended",
+  "parameters": {
+    "block_bit_size": 32,
+    "construction": "ARX_round_function",
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "key_bit_size": 64,
+    "key_difference": "zero",
+    "nonlinear_operations": [
+      "modular_addition"
+    ],
+    "number_of_rounds": 7,
+    "weight_limit": 18,
+    "variant": "speck-32-64",
+    "fixed_input_differences": {
+      "key": 0
+    }
+  },
+  "input_encoding": "speck-suite-cnf",
+  "id": "solver_options_screen_speck-07-w18",
+  "campaign": "solver_options_screen",
+  "input_sha256": "c35150fe6ce70784583cf9d630d6b81c983026adbc9038d405a5e5dbcc647a99",
+  "execution": {
+    "runner": "container",
+    "kind": "staged_model",
+    "solver": "kissat",
+    "source_case": "speck-07-w18",
+    "num_threads": 1,
+    "timeout_seconds": 300,
+    "expected_status": "sat"
+  }
+}
