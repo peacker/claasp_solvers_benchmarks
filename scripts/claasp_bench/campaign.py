@@ -13,7 +13,7 @@ import time
 import uuid
 
 from schemas.campaign import SERVERS, expand_campaign, read_case, stable_id
-from . import balanced_paper
+from . import archive_replay, balanced_paper
 from .linear_calibration import build_relation, speck_suite_models
 from .maxsat import write_wcnf
 from .metadata import machine_metadata
@@ -517,12 +517,15 @@ def main():
     preview.add_argument("paths", nargs="*", type=Path)
     execution = commands.add_parser("run")
     execution.add_argument("path", type=Path)
-    execution.add_argument("--server", required=True, choices=SERVERS)
+    execution.add_argument("--server", required=True, choices=[*SERVERS, *sorted(set(archive_replay.ARCHIVE_SERVERS.values()))])
     execution.add_argument("--trial")
     execution.add_argument("--run-id")
     execution.add_argument("--cpu", type=int)
-    for option in ("claasp-source", "bin-dir", "output"):
-        execution.add_argument("--" + option, required=True, type=Path)
+    execution.add_argument("--output", required=True, type=Path)
+    for option in ("claasp-source", "bin-dir", "suite-root", "tool-root"):
+        execution.add_argument("--" + option, type=Path)
+    execution.add_argument("--legacy-image", help="immutable image explicitly supplied for a v3.2.0 archive replay")
+    execution.add_argument("--prepare-only", action="store_true")
     generate = commands.add_parser("generate")
     generate.add_argument("case_path")
     generate.add_argument("output", type=Path)
@@ -537,6 +540,14 @@ def main():
     args = parser.parse_args()
     if args.command == "preview":
         for path in args.paths or sorted((REPO / "benchmarks").rglob("campaign.json")):
+            if "archive" in json.loads((REPO / path).read_text()):
+                spec, grid = archive_replay.load_archive(REPO, path)
+                trials = [{"slot_id": slot, "case_path": case, "case_id": row["benchmark_id"],
+                           "server": spec["servers"][0], "solver": row["execution"]["solver"],
+                           "seed": row["execution"].get("seed"), "cores": row["execution"].get("num_threads")}
+                          for slot, (case, row) in grid.items()]
+                print(json.dumps({"campaign": spec["id"], "trials": trials}, sort_keys=True))
+                continue
             spec, trials = expand_campaign(REPO, path)
             if "schedule" in spec:
                 trials = [trial for server in spec["servers"]
@@ -551,7 +562,12 @@ def main():
         add_claasp(args.claasp_source, args.claasp_revision)
         data, case = read_case(REPO, args.case_path)
         print(json.dumps(balanced_paper.generate_case(data, case, args.output), sort_keys=True))
+    elif "archive" in json.loads((REPO / args.path).read_text()):
+        spec, grid = archive_replay.load_archive(REPO, args.path)
+        archive_replay.run_archived(REPO, args, spec, grid)
     else:
+        if args.claasp_source is None or args.bin_dir is None or args.prepare_only or args.legacy_image:
+            parser.error("declarative runs require --claasp-source and --bin-dir")
         run(args)
 
 

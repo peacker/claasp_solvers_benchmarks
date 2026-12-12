@@ -64,7 +64,7 @@ jobs:
           import sys
           with open(sys.argv[1]) as stream:
               c = json.load(stream)
-          print(c["id"], c["claasp_revision"], int("github-hosted-linux" in c["servers"]))
+          print(c["id"], c.get("claasp_revision", "-"), int("github-hosted-linux" in c["servers"]))
           PY
             )
             if [[ "$hosted" != 1 ]]; then continue; fi

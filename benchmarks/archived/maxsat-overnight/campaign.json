@@ -1,0 +1,25 @@
+{
+  "archive": {
+    "cases": {
+      "maxsat_overnight_01_craft-08": "benchmarks/maxsat-overnight/craft_truncated_differential_minimize_activity_r8_all_models.json",
+      "maxsat_overnight_02_midori-08": "benchmarks/maxsat-overnight/midori_truncated_differential_minimize_activity_r8_all_models.json",
+      "maxsat_overnight_03_midori-12": "benchmarks/maxsat-overnight/midori_truncated_differential_minimize_activity_r12_all_models.json",
+      "maxsat_overnight_04_midori-16": "benchmarks/maxsat-overnight/midori_truncated_differential_minimize_activity_r16_all_models.json",
+      "maxsat_overnight_05_craft-16": "benchmarks/maxsat-overnight/craft_truncated_differential_minimize_activity_r16_all_models.json",
+      "maxsat_overnight_06_speck-09": "benchmarks/maxsat-overnight/speck_differential_find_optimal_r9b32k64_all_models.json",
+      "maxsat_overnight_07_speck-06": "benchmarks/maxsat-overnight/speck_differential_find_optimal_r6b32k64_all_models.json",
+      "maxsat_overnight_08_craft-14": "benchmarks/maxsat-overnight/craft_truncated_differential_minimize_activity_r14_all_models.json",
+      "maxsat_overnight_09_midori-14": "benchmarks/maxsat-overnight/midori_truncated_differential_minimize_activity_r14_all_models.json",
+      "maxsat_overnight_10_speck-08": "benchmarks/maxsat-overnight/speck_differential_find_optimal_r8b32k64_all_models.json"
+    },
+    "protocol": "bare-metal",
+    "records": 180,
+    "results": "results/verified/bare-metal-maxsat-overnight-v5.jsonl"
+  },
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "id": "archive-maxsat-overnight",
+  "schema_version": 1,
+  "servers": [
+    "private-epyc-bare-metal"
+  ]
+}

@@ -114,8 +114,11 @@ class SyntheticRunner:
 class DockerRunner:
     """Run one benchmark inside a pinned CLAASP Docker image."""
 
-    def __init__(self, workspace: Path | None = None):
+    def __init__(self, workspace: Path | None = None, *, image=None, mount_source=True, archive_selection=None):
         self.workspace = (workspace or Path.cwd()).resolve()
+        self.image = image
+        self.mount_source = mount_source
+        self.archive_selection = archive_selection
 
     def _claasp_source_dir(self) -> Path | None:
         env_path = os.environ.get("CLAASP_SOURCE_DIR")
@@ -130,9 +133,9 @@ class DockerRunner:
     def run(self, benchmark: Benchmark, output_dir: Path) -> dict[str, Any]:
         output_dir.mkdir(parents=True, exist_ok=True)
         result = _base_result(benchmark)
-        actual_image = os.environ.get("CLAASP_DOCKER_IMAGE", benchmark.execution.claasp_image)
+        actual_image = self.image or os.environ.get("CLAASP_DOCKER_IMAGE", benchmark.execution.claasp_image)
         result["execution"]["claasp_image"] = actual_image
-        claasp_source_dir = self._claasp_source_dir()
+        claasp_source_dir = self._claasp_source_dir() if self.mount_source else None
         start_usage = resource.getrusage(resource.RUSAGE_CHILDREN)
         started = time.perf_counter()
         with tempfile.TemporaryDirectory(prefix="claasp-bench-") as tmp:
@@ -150,6 +153,8 @@ class DockerRunner:
                 "-v",
                 f"{tmp}:/bench",
             ]
+            if self.archive_selection is not None:
+                command.extend(["-e", "CLAASP_BENCH_ARCHIVE_SELECTION=" + json.dumps(self.archive_selection)])
             if benchmark.execution.num_threads is not None:
                 command.extend(["--cpus", str(benchmark.execution.num_threads)])
             if claasp_source_dir is not None:
