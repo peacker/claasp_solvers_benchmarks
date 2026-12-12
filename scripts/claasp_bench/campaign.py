@@ -1,6 +1,7 @@
 """Expand, run, and reproduce trials from a committed campaign manifest."""
 
 import argparse
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -247,7 +248,18 @@ def common_weight_recipe(path, ref, trial, input_digest, solver_digest, cpu, tim
     return replay
 
 
-def run_common_weight(args, spec, selected, manifest_path, ref, cpu, timer_digest):
+@dataclass(frozen=True)
+class TrialEnvironment:
+    manifest_path: str
+    revision: str
+    cpu: int | None
+    timer: Path | None
+    timer_digest: str | None
+    worker_cpus: list[int] | None
+    companion: int | None
+
+
+def prepare_common_weight_trials(args, spec, selected, environment):
     protocol = spec["schedule"]["common_weight"]
     binaries = args.bin_dir.resolve()
     add_claasp(args.claasp_source, spec["claasp_revision"])
@@ -272,22 +284,18 @@ def run_common_weight(args, spec, selected, manifest_path, ref, cpu, timer_diges
     write_json(args.output / "control-results.json", controls)
     if any(row["status"] != "optimum" for row in controls):
         raise ValueError("a solver failed the common optimum control")
-    run_id = args.run_id or uuid.uuid4().hex
-    for block in trial_blocks(selected, spec["schedule"]):
-        for trial in block:
-            engine = trial["solver"]["engine"]
-            directory = args.output / "runs" / trial["slot_id"]
-            row = run_trial(trial["case_path"], engine, directory, trial["timeout_seconds"])
-            row.update(
-                trial_id=stable_id([ref, manifest_path, run_id, trial["slot_id"]]),
-                settings_id=trial["settings_id"], campaign_revision=ref, campaign_path=manifest_path,
-                campaign_run_id=run_id, trial_slot=trial["slot_id"],
-                reproduction=common_weight_recipe(manifest_path, ref, trial, row["provenance"]["input_sha256"],
-                                                  builds[engine], cpu, timer_digest),
-            )
-            row["provenance"]["measurement_binary_sha256"] = timer_digest
-            row["solver_output"] = {"solver_build": trial["solver"]["build"], "solver_sha256": builds[engine]}
-            append_jsonl(args.output / "results.jsonl", [row])
+
+    def execute(trial, directory):
+        engine = trial["solver"]["engine"]
+        row = run_trial(trial["case_path"], engine, directory, trial["timeout_seconds"])
+        row["reproduction"] = common_weight_recipe(
+            environment.manifest_path, environment.revision, trial, row["provenance"]["input_sha256"],
+            builds[engine], environment.cpu, environment.timer_digest)
+        row["provenance"]["measurement_binary_sha256"] = environment.timer_digest
+        row["solver_output"] = {"solver_build": trial["solver"]["build"], "solver_sha256": builds[engine]}
+        return row
+
+    return execute
 
 
 def enumerate_worker_seeds(cpus, base_seed):
@@ -302,17 +310,19 @@ def trial_blocks(selected, schedule):
     for trial in selected:
         by_case_and_seed.setdefault((trial["case_path"], trial["seed"]), []).append(trial)
     rng = random.Random(schedule["shuffle_seed"])
+    shuffle_cases = schedule.get("shuffle_cases", "common_weight" not in schedule)
     if "budget_seconds" in schedule:
         by_seed = {}
         for (_, seed), group in by_case_and_seed.items():
             by_seed.setdefault(seed, []).append(group)
         blocks = []
         for groups in by_seed.values():
-            rng.shuffle(groups)
+            if shuffle_cases:
+                rng.shuffle(groups)
             blocks.extend(groups)
     else:
         blocks = list(by_case_and_seed.values())
-        if "common_weight" not in schedule:
+        if shuffle_cases:
             rng.shuffle(blocks)
     for block in blocks:
         rng.shuffle(block)
@@ -354,12 +364,9 @@ def run(args):
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=not schedule)
     binaries = args.bin_dir.resolve()
-    machine = machine_metadata()
-    runner, label = SERVERS[args.server]
-    machine["node"] = label
     run_id = args.run_id or uuid.uuid4().hex
     os.environ.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", LC_ALL="C")
-    cpu = timer = timer_digest = worker_cpus = None
+    cpu = timer = timer_digest = worker_cpus = companion = None
     if portfolio_spec:
         if args.cpu is not None:
             raise ValueError("portfolio worker CPUs are determined by socket topology")
@@ -378,8 +385,40 @@ def run(args):
             raise ValueError("GNU time executable hash differs from manifest")
     if schedule:
         os.setpriority(os.PRIO_PROCESS, 0, 19)
+    progress = {"finished": False, "completed_trials": 0, "planned_trials": len(selected), "termination": "all_trials"}
+    environment = TrialEnvironment(manifest_path, ref, cpu, timer, timer_digest, worker_cpus, companion)
     if common_weight:
-        return run_common_weight(args, spec, selected, manifest_path, ref, cpu, timer_digest)
+        execute = prepare_common_weight_trials(args, spec, selected, environment)
+        started = time.monotonic()
+    else:
+        execute, started = prepare_option_trials(args, spec, selected, environment, progress)
+
+    budget = schedule.get("budget_seconds") if matched else None
+    for trial in approved_blocks(trial_blocks(selected, schedule), budget, started, progress):
+        row = execute(trial, args.output / "runs" / trial["slot_id"])
+        row.update(
+            trial_id=stable_id([ref, manifest_path, run_id, trial["slot_id"]]),
+            settings_id=trial["settings_id"], campaign_revision=ref, campaign_path=manifest_path,
+            campaign_run_id=run_id, trial_slot=trial["slot_id"],
+        )
+        append_jsonl(args.output / "results.jsonl", [row])
+        progress["completed_trials"] += 1
+        solver = trial["solver"]
+        print(f"{trial['case_id']} {solver['engine']}/{solver['configuration']} seed={trial['seed']} {row['status']}",
+              flush=True)
+    if matched:
+        progress.update(finished=True)
+        write_json(args.output / "checkpoint.json", progress)
+
+
+def prepare_option_trials(args, spec, selected, environment, progress):
+    schedule = spec.get("schedule")
+    matched = schedule is not None and args.trial is None
+    portfolio_spec = schedule.get("portfolio") if schedule else None
+    binaries = args.bin_dir.resolve()
+    runner, label = SERVERS[args.server]
+    machine = {**machine_metadata(), "node": label}
+    worker_cpus = environment.worker_cpus
 
     inputs, digests = {}, {}
     loaded = False
@@ -401,32 +440,33 @@ def run(args):
             inputs[input_key] = source, input_digest, time.monotonic() - start
         return digests[key], inputs[input_key]
 
-    blocks = trial_blocks(selected, schedule)
     if matched or portfolio_spec:
         solver = spec["solvers"][0]
         engine = solver["engine"]
         binary = binaries / engine
-        selected_paths = case_paths if matched else [selected[0]["case_path"], portfolio_spec["control_case"]]
+        selected_paths = list(spec["cases"]) if matched else [selected[0]["case_path"]]
+        if portfolio_spec:
+            selected_paths.append(portfolio_spec["control_case"])
         for path in dict.fromkeys(selected_paths):
             data, case = read_case(REPO, path)
             if reason := unavailable(selected[0], case, binary):
                 raise ValueError(f"{case.id}: {reason}")
             prepare(case, data, engine, binary, solver["build"])
-    progress = {"finished": False, "completed_trials": 0, "planned_trials": len(selected), "termination": "all_trials"}
     started = time.monotonic()
     if portfolio_spec:
         data, control_case = read_case(REPO, portfolio_spec["control_case"])
         _, (control_source, _, _) = prepare(control_case, data, engine, binary, solver["build"])
-        qualification = qualify(args.output, engine, binary, control_source, portfolio_spec, worker_cpus, companion)
+        qualification = qualify(args.output, engine, binary, control_source, portfolio_spec,
+                                worker_cpus, environment.companion)
         if not qualification["passed"]:
             progress.update(finished=True, termination="qualification_failed")
             write_json(args.output / "checkpoint.json", progress)
             raise ValueError("socket qualification failed; see qualification.json")
     elif matched:
         configurations = {s["configuration"]: OPTIONS[engine][s["configuration"]] for s in spec["solvers"]}
-        control(args.output, engine, binary, timer, configurations)
-    budget = schedule.get("budget_seconds") if matched else None
-    for trial in approved_blocks(blocks, budget, started, progress):
+        control(args.output, engine, binary, environment.timer, configurations)
+
+    def execute(trial, directory):
         data, case = read_case(REPO, trial["case_path"])
         solver = trial["solver"]
         engine = solver["engine"]
@@ -437,7 +477,6 @@ def run(args):
         reproducible = None
         input_digest = None
         build_digest = None
-        directory = args.output / "runs" / trial["slot_id"]
         if reason:
             status = "skipped"
         else:
@@ -448,28 +487,26 @@ def run(args):
                                         worker_cpus, trial["timeout_seconds"], directory)
             else:
                 command = solver_command(engine, binary, OPTIONS[engine][solver["configuration"]], trial["seed"], source)
-                measured = run_trial(engine, command, source, directory, trial["timeout_seconds"], timer)
+                measured = run_trial(engine, command, source, directory, trial["timeout_seconds"], environment.timer)
             status = {"optimal": "optimum", "infeasible": "unsat", "feasible": "sat"}.get(
                 measured["status"], measured["status"])
             if case.execution.expected_status and status not in {case.execution.expected_status, "timeout"}:
                 raise ValueError(f"{case.id}: result disagrees with reference status")
             if status == "optimum" and "reference_optimum" in data and measured["objective"] != data["reference_optimum"]:
                 raise ValueError(f"{case.id}: result disagrees with reference optimum")
-            reproducible = recipe(manifest_path, ref, trial, input_digest, build_digest, cpu, timer_digest, worker_cpus)
+            reproducible = recipe(environment.manifest_path, environment.revision, trial, input_digest, build_digest,
+                                  environment.cpu, environment.timer_digest, worker_cpus)
         value = measured.get("objective")
         checked = measured.get("witness_verified", False)
         result = {
             "schema_version": 1, "campaign": spec["id"], "benchmark_id": case.id,
-            "trial_id": stable_id([ref, manifest_path, run_id, trial["slot_id"]]),
-            "settings_id": trial["settings_id"], "campaign_revision": ref, "campaign_path": manifest_path,
-            "campaign_run_id": run_id, "trial_slot": trial["slot_id"],
             "primitive": case.primitive, "primitive_family": case.primitive_family,
             "goal": case.goal, "analysis": case.analysis, "tier": case.tier, "parameters": case.parameters,
             "status": status, "started_at": measured.get("started_at") or now(),
             "model_family": ROUTES.get(engine, (None, None))[1],
             "execution": {"runner": runner, "host": label, "machine": machine, "server_profile": args.server,
                           "solver": engine, "solver_configuration": solver["configuration"], "num_threads": trial["cores"],
-                          "observed_threads": 1 if measured else None, "affinity": [cpu] if measured else [],
+                          "observed_threads": 1 if measured else None, "affinity": [environment.cpu] if measured else [],
                           "timeout_seconds": trial["timeout_seconds"], "repeat": trial["attempt"], "seed": trial["seed"]},
             "timing": {"wall_time_seconds": measured.get("wall_seconds"),
                        "build_time_seconds": generation_seconds,
@@ -490,8 +527,8 @@ def run(args):
                            "input_sha256": input_digest},
             "reproduction": reproducible, "availability": reason,
         }
-        if timer_digest:
-            result["provenance"]["measurement_binary_sha256"] = timer_digest
+        if environment.timer_digest:
+            result["provenance"]["measurement_binary_sha256"] = environment.timer_digest
         if worker_cpus is not None and measured:
             result["execution"].update(protocol="socket-qualified-portfolio", observed_threads=len(worker_cpus),
                                        affinity=worker_cpus)
@@ -502,12 +539,9 @@ def run(args):
             result["resources"].update(portfolio_sampled_peak_rss_kib=measured["sampled_peak_rss_kib"],
                                        peak_memory_method="sampled_worker_rss_sum")
             result["provenance"]["socket_qualification"] = "qualification.json"
-        append_jsonl(args.output / "results.jsonl", [result])
-        progress["completed_trials"] += 1
-        print(f"{case.id} {engine}/{solver['configuration']} seed={trial['seed']} {status}", flush=True)
-    if matched:
-        progress.update(finished=True)
-        write_json(args.output / "checkpoint.json", progress)
+        return result
+
+    return execute, started
 
 
 def main():

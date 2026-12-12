@@ -105,6 +105,10 @@ def expand_campaign(repo: Path, path: Path):
         if not isinstance(schedule, dict):
             raise ValueError("schedule must be an object")
         positive_values([schedule.get("shuffle_seed")], "shuffle_seed")
+        if "shuffle_cases" in schedule:
+            if type(schedule["shuffle_cases"]) is not bool:
+                raise ValueError("schedule.shuffle_cases must be a boolean")
+            schedule = {key: value for key, value in schedule.items() if key != "shuffle_cases"}
         if "common_weight" not in schedule and len({solver["engine"] for solver in solvers}) != 1:
             raise ValueError("matched scheduling requires one engine")
         if "portfolio" in schedule:

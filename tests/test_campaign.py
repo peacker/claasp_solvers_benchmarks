@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from schemas.campaign import expand_campaign
+from scripts.claasp_bench.archive_replay import load_archive
 from scripts.claasp_bench.campaign import approved_blocks, recipe, trial_blocks
 from scripts.claasp_bench.loader import load_benchmarks
 from scripts.claasp_bench.socket_option_portfolio import qualification_report
@@ -18,6 +19,23 @@ EXAMPLE = Path("benchmarks/campaign-example/campaign.json")
 
 
 class CampaignTests(unittest.TestCase):
+    def test_all_campaign_manifests_use_a_supported_schema(self):
+        seen = set()
+        manifests = sorted((REPO / "benchmarks").rglob("campaign.json"))
+        self.assertTrue(manifests)
+        for path in manifests:
+            with self.subTest(campaign=path.relative_to(REPO)):
+                raw = json.loads(path.read_text())
+                if "archive" in raw:
+                    spec, slots = load_archive(REPO, path)
+                else:
+                    spec, trials = expand_campaign(REPO, path)
+                    slots = {trial["slot_id"] for trial in trials}
+                    self.assertEqual(len(slots), len(trials))
+                self.assertTrue(slots)
+                self.assertNotIn(spec["id"], seen)
+                seen.add(spec["id"])
+
     def test_expands_attempts_and_keeps_settings_across_campaigns(self):
         spec, trials = expand_campaign(REPO, EXAMPLE)
         self.assertEqual(len(trials), 16)
