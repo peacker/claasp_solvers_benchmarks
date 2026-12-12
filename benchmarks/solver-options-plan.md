@@ -19,7 +19,9 @@ The one-core confirmation runs are described by the
 [Kissat manifest](solver-options-confirmation/kissat/campaign.json) and
 [Open-WBO manifest](solver-options-confirmation/campaign.json). Use the
 **Reproduce** links in the dashboard's **Full Database** to replay an
-individual archived trial.
+individual archived trial. The Kissat recipes require the original Linux
+x86-64 executable, staged as `bin/kissat` and checked against the manifest's
+SHA-256. The study used [Kissat 4.0.4 source](https://github.com/arminbiere/kissat/tree/8af8e56f174b778aef3aa45af9f739b2a5f492c2).
 
 The original one-core screen and the budgeted Keccak-800 follow-up use
 `./run-campaign.sh option-screen CPU` with a staged plan and frozen inputs.
