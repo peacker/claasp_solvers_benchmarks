@@ -366,28 +366,46 @@ solver panels, questions, comparison cohorts, and evidence required
 for a recommendation. Record scoped observations and remaining tests
 in the [evidence register](benchmarks/paper-evidence.md).
 
-To compare the projected trail sets of the fixed-mask Chuffed and Z3
-models, create a validation capsule from the verified model exports:
+Use the equivalence checker to compare projected trail sets across
+solver backends. For the published fixed-endpoint linear cases, create
+a validation capsule from the verified model exports:
 
 ```sh
-PYTHONPATH="$PWD" python3 scripts/check-trail-equivalence.py CAPSULE --prepare STAGED_EXPORT
-PYTHONPATH="$PWD:/path/to/pinned/claasp/src" python3 scripts/check-trail-equivalence.py CAPSULE
+python3 -m scripts.claasp_bench.equivalence CAPSULE --prepare STAGED_EXPORT \
+  --manifests benchmarks/trail-comparison-01
+PYTHONPATH=/path/to/pinned/claasp/src python3 -m scripts.claasp_bench.equivalence CAPSULE
 ```
 
-Run the second command on Linux with Chuffed, MiniZinc and Z3 available,
-using the CLAASP revision in the capsule plan. The script checkpoints
-each query. It compares actual projected trail sets only after both
-enumerations end in UNSAT. These checks validate the exported encodings
-on the selected cases. Their timings include repeated queries and are
-kept outside the solver performance profiles.
+Use the CLAASP revision recorded in the capsule and install the selected
+solvers. The defaults are Chuffed and Z3. Repeat `--backend` to select
+other combinations, including `minizinc:SOLVER` for a compatible
+MiniZinc solver. Capsule preparation supports `--analysis` and
+`--endpoints` to select other staged threshold cases. Additional Boolean
+formats can supply a `Backend` adapter to `check_equivalence`.
+
+The check validates each witness and compares projected sets after
+every backend reports UNSAT. The checkpoint records equality,
+disagreement, or an incomplete search. The command exits with 0 for
+agreement, 1 for disagreement with another backend or the reference
+answer, and 2 for an incomplete search. These timings include repeated
+queries and stay outside the solver performance profiles.
 
 ## MaxSAT tools image
 
-`scripts/build-maxsat-image.sh` builds `claasp-bench-maxsat:mse2026-amd64`.
-It verifies SHA-256 checksums for the exact MaxSAT Evaluation 2026 archives.
+Build the Linux AMD64 tools image directly:
+
+```sh
+docker buildx build --load --platform linux/amd64 \
+  -t claasp-bench-maxsat:mse2026-amd64 docker/maxsat
+```
+
+The Dockerfile downloads the MaxSAT Evaluation 2026 archives and
+verifies their pinned SHA-256 checksums before unpacking them. To use
+local copies, add `--build-context archives=/path/to/archives` to the
+same command. The build checks those copies against the same digests.
 The image includes UWrMaxSAT, WMaxCDCL, CASHWMaxSAT, and the Open-WBO binary
 shipped in the WMaxCDCL archive. The published competition bundles contain
-Linux x86-64 executables. Set `MAXSAT_BASE_IMAGE` to layer the tools onto an
+Linux x86-64 executables. Pass `--build-arg BASE_IMAGE=IMAGE` to layer the tools onto an
 existing Linux AMD64 CLAASP image. The default standalone image uses the same
 Ubuntu base revision as the pinned CLAASP v5 image.
 
