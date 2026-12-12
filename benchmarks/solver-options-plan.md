@@ -23,12 +23,25 @@ individual archived trial. The Kissat recipes require the original Linux
 x86-64 executable, staged as `bin/kissat` and checked against the manifest's
 SHA-256. The study used [Kissat 4.0.4 source](https://github.com/arminbiere/kissat/tree/8af8e56f174b778aef3aa45af9f739b2a5f492c2).
 
-The original one-core screen and the budgeted Keccak-800 follow-up use
-`./run-campaign.sh option-screen CPU` with a staged plan and frozen inputs.
-The legacy runner tests each configuration on a control and records flags,
-seeds, affinity, limits, input hashes, peak RSS, and the container platform.
-The Keccak-800 plan also stops at a complete block of configurations when
-it reaches the campaign time budget.
+The [Kissat screen](solver-options-screen/kissat/campaign.json),
+[Open-WBO screen](solver-options-screen/open-wbo/campaign.json), and
+[Keccak-800 follow-up](kissat-keccak-options/campaign.json) use the shared
+manifest runner. Stage the pinned solver and GNU time executables in the
+binary directory, with the timer named `gnu-time`. Use a Linux x86-64 host
+and a fresh output directory.
+
+```sh
+scripts/run-campaign.sh matrix MANIFEST --server private-epyc \
+  --cpu CPU --claasp-source CLAASP_CHECKOUT --bin-dir BIN_DIR --output OUTPUT
+```
+
+The runner regenerates and checks solver inputs before the campaign,
+runs solver controls at the start, and interleaves configurations within
+each matched case and seed block. The Keccak-800 budget covers the
+controls and scheduled trials. The runner starts a block only when the
+remaining budget can cover all its trial limits and a small allowance for
+overhead. Single-trial replay uses the recorded seed and configuration
+without applying the campaign-wide budget.
 
 ## Workload and time budget
 

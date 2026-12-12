@@ -1,12 +1,9 @@
-"""Run a frozen one-core options screen in an isolated campaign directory."""
+"""Shared solver commands, witness checks, and timing for option studies."""
 
-import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
 import os
-from pathlib import Path
-import platform
 import random
 import subprocess
 import time
@@ -28,7 +25,6 @@ OPTIONS = {
     },
 }
 SEEDS = (1, 33, 65)
-TRIAL_SECONDS = 300
 
 
 def sha256_file(path):
@@ -176,6 +172,7 @@ def cases_suffix(solver):
 
 
 def trial_blocks(plan, rng):
+    """Recover matched case and seed order for legacy capsule imports."""
     seeds = plan.get("seeds", SEEDS)
     if not seeds or len(seeds) != len(set(seeds)) or any(type(seed) is not int or seed < 1 for seed in seeds):
         raise ValueError("expected distinct positive seeds")
@@ -190,68 +187,3 @@ def trial_blocks(plan, rng):
         blocks = [(case, seed) for case in plan["cases"] for seed in seeds]
         rng.shuffle(blocks)
     return blocks
-
-
-def campaign(root):
-    start = time.monotonic()
-    plan = json.loads((root / "plan.json").read_text())
-    solver = plan["solver"]
-    binary = root / "bin" / solver
-    staged_timer = root / "bin" / "gnu-time"
-    timer = staged_timer if staged_timer.exists() else Path("/usr/bin/time")
-    affinity = os.sched_getaffinity(0)
-    if len(affinity) != 1 or os.getpriority(os.PRIO_PROCESS, 0) != 19:
-        raise ValueError("launch with one logical CPU and nice 19")
-    if sha256_file(binary) != plan["binary_sha256"]:
-        raise ValueError("binary digest mismatch")
-    if len(plan["cases"]) != 12:
-        raise ValueError("expected twelve cases")
-    names = plan.get("configurations", list(OPTIONS[solver]))
-    if len(names) != len(set(names)) or "default" not in names or len(names) < 2:
-        raise ValueError("expected a distinct list of configurations including the default")
-    configurations = {name: OPTIONS[solver][name] for name in names}
-    rng = random.Random(983111)
-    blocks = trial_blocks(plan, rng)
-    budget = plan.get("budget_seconds")
-    block_allowance = (TRIAL_SECONDS + 4) * len(configurations) + 10
-    if budget is not None and (type(budget) is not int or budget <= block_allowance):
-        raise ValueError("campaign time budget must accommodate at least one complete matched block")
-    properties = {**plan, "platform": platform.platform(), "affinity": sorted(affinity),
-                  "started_at": now(), "trials": len(blocks) * len(names),
-                  "timer_sha256": sha256_file(timer)}
-    write_json(root / "campaign.json", properties)
-    control(root, solver, binary, timer, configurations)
-    for case in plan["cases"]:
-        source = root / "models" / f"{case['id']}.{cases_suffix(solver)}"
-        if sha256_file(source) != case["sha256"]:
-            raise ValueError(f"input digest mismatch: {source}")
-    rows = []
-    termination = "all_trials"
-    for case, seed in blocks:
-        if budget is not None and time.monotonic() - start + block_allowance > budget:
-            termination = "campaign_budget"
-            break
-        source = root / "models" / f"{case['id']}.{cases_suffix(solver)}"
-        configs = list(configurations.items())
-        rng.shuffle(configs)
-        for name, options in configs:
-            trial = root / "runs" / case["id"] / str(seed) / name
-            command = solver_command(solver, binary, options, seed, source)
-            result = run_trial(solver, command, source, trial, TRIAL_SECONDS, timer)
-            expected = case["expected_status"]
-            if solver == "kissat" and expected in {"sat", "unsat"} and result["status"] not in {expected, "timeout"}:
-                raise ValueError(f"decision for {case['id']} differs from reference status {expected}")
-            row = {**result, "case": case["id"], "input_sha256": case["sha256"],
-                   "seed": seed, "configuration": name, "cores": 1, "timeout_seconds": TRIAL_SECONDS}
-            write_json(trial / "result.json", row)
-            rows.append(row)
-            write_json(root / "checkpoint.json", {"finished": False, "results": rows})
-            print(len(rows), case["id"], seed, name, result["status"], flush=True)
-    write_json(root / "checkpoint.json", {"finished": True, "results": rows, "finished_at": now(),
-                                          "termination": termination})
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path)
-    campaign(parser.parse_args().root.resolve())
