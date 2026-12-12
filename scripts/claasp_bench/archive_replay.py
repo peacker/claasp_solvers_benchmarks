@@ -10,12 +10,12 @@ from shlex import join
 import subprocess
 import sys
 
-from schemas.campaign import NAME, SHA1, SHA256, check_keys, read_object, stable_id
+from schemas.campaign import NAME, SHA1, SHA256, check_keys, describe_trial, read_object, stable_id
 from schemas.schema import benchmark_from_dict, validate_result
 
 from .metadata import BARE_METAL_RUNNER
 from .option_screen import sha256_file
-from .results import append_jsonl
+from .results import write_json
 
 ARCHIVE_SERVERS = {"claasp-v32": "legacy-docker", "bare-metal": "private-epyc-bare-metal",
                    "craft08": "private-epyc-bare-metal"}
@@ -96,6 +96,29 @@ def load_archive(repo, path):
     if used != set(cases):
         raise ValueError("archive lists case definitions with no results")
     return spec, grid
+
+
+def describe_trials(repo, spec, grid):
+    """Project archived evidence onto the campaign trial description."""
+    case_timeouts = {}
+    trials = []
+    for slot, (path, row) in grid.items():
+        execution = row["execution"]
+        seconds = execution.get("timeout_seconds")
+        if seconds is None and spec["archive"]["protocol"] != "claasp-v32":
+            if path not in case_timeouts:
+                _, case = case_definition(repo, spec, path, row)
+                case_timeouts[path] = case.execution.timeout_seconds
+            seconds = case_timeouts[path]
+        digest = solver_digest(spec, row)
+        solver = {"engine": execution["solver"], "configuration": execution.get("solver_configuration") or "default",
+                  "build": digest or row.get("solver_output", {}).get("solver_version")}
+        settings = {"case_id": row["benchmark_id"], "case_sha256": None, "solver": solver,
+                    "claasp_revision": spec.get("claasp_revision"), "server": spec["servers"][0],
+                    "cores": execution.get("num_threads"), "timeout_seconds": seconds}
+        trials.append(describe_trial(settings, path, row, execution.get("repeat"), execution.get("seed"),
+                                     settings_id=row.get("settings_id"), slot_id=slot))
+    return trials
 
 
 def case_definition(repo, spec, path, row):
@@ -211,7 +234,7 @@ def recipe(spec, manifest, path, row, slot, ref, repo_url):
     return replay
 
 
-def replay_legacy(repo, args, row, case):
+def replay_legacy(repo, args, description, row, case):
     from .runner import DockerRunner
 
     image = args.legacy_image
@@ -222,7 +245,7 @@ def replay_legacy(repo, args, row, case):
             "solver_selector": "solver_selector", "command_format": "solver_command_format"}
     selection = {
         "claasp_version": row["claasp_output"]["version"],
-        "family": solver["solver_family"], "solver": row["execution"]["solver"],
+        "family": solver["solver_family"], "solver": description["solver"]["engine"],
         "metadata": {target: solver[key] for target, key in keys.items() if solver.get(key) is not None},
     }
     result = DockerRunner(repo, image=image, mount_source=False, archive_selection=selection).run(case, args.output)
@@ -231,7 +254,7 @@ def replay_legacy(repo, args, row, case):
     return result[0]
 
 
-def replay_native(args, row, case, root, source, protocol, expected):
+def replay_native(args, description, row, case, root, source, protocol):
     from .bare_metal import COMMANDS, read_lp, trial
 
     suite = args.suite_root.resolve(strict=True) if args.suite_root else None
@@ -262,12 +285,11 @@ def replay_native(args, row, case, root, source, protocol, expected):
     native_driver = importlib.import_module("run_remaining")
     native_driver.base.ROOT = tools
     native_driver.base.SOURCE = source
-    e = row["execution"]
-    engine = e["solver"]
-    cores = e["num_threads"]
-    seconds = e.get("timeout_seconds", case.execution.timeout_seconds)
-    repeat = e["repeat"]
-    affinity = e.get("affinity") or list(range(cores))
+    engine = description["solver"]["engine"]
+    cores = description["cores"]
+    seconds = description["timeout_seconds"]
+    repeat = description["attempt"]
+    affinity = row["execution"].get("affinity") or list(range(cores))
     if affinity != list(range(affinity[0], affinity[0] + cores)) or not set(affinity) <= os.sched_getaffinity(0):
         raise ValueError("recorded native CPU affinity is unavailable")
     binary = None
@@ -278,43 +300,47 @@ def replay_native(args, row, case, root, source, protocol, expected):
     elif engine in COMMANDS:
         binary_root = tools if engine == "open-wbo" and row.get("campaign") == "trail_comparison_01" else suite
         binary = binary_root / "solvers/maxsat/bin" / COMMANDS[engine][0]
-    if expected and (binary is None or sha256_file(binary) != expected):
+    build = description["solver"]["build"]
+    if build and SHA256.fullmatch(build) and (binary is None or sha256_file(binary) != build):
         raise ValueError(f"{engine}: supplied binary does not match the recorded executable digest")
     if protocol == "craft08":
         return native_driver.base.trial(engine, args.output, cores, repeat - 1, seconds, read_lp(source / "model.lp"))
     stride = 32 if engine in {"z3", "chuffed", "kissat", "open-wbo"} else 1
     execution = replace(case.execution, num_threads=cores, timeout_seconds=seconds,
-                        seed=e["seed"] - stride * (repeat - 1))
+                        seed=description["seed"] - stride * (repeat - 1))
     case = replace(case, execution=execution)
-    return trial(case, engine, root, args.output / "runs", row["claasp"]["revision"], repeat, cpu=affinity[0])
+    return trial(case, engine, root, args.output / "runs", description["claasp_revision"], repeat, cpu=affinity[0])
 
 
-def run_archived(repo, args, spec, grid, add_claasp):
-    if args.server != spec["servers"][0] or args.trial not in grid:
-        raise ValueError("select an archived trial slot and its recorded server profile")
-    path, row = grid[args.trial]
-    _, case = case_definition(repo, spec, path, row)
-    args.output = args.output.resolve()
-    args.output.mkdir(parents=True)
+def save_craft_replay(output, row):
+    write_json(output / "replay.json", row)
+
+
+def archived_executor(repo, args, spec, grid, add_claasp):
+    """Prepare the archive's solver adapter and any historical output format."""
     protocol = spec["archive"]["protocol"]
     if protocol == "claasp-v32":
         if args.prepare_only:
             raise ValueError("this archived CLAASP API constructs its input inside the Docker worker")
-        result = replay_legacy(repo, args, row, case)
     else:
         if args.claasp_source is None:
             raise ValueError("native archive replay requires --claasp-source at the recorded v5 revision")
         add_claasp(args.claasp_source, spec["claasp_revision"])
-        root = args.output / "staged"
-        scratch = args.output / "input-check"
-        scratch.mkdir()
-        source, selected = prepare_native(row, case, root, scratch)
-        print(f"{sha256_file(selected)}  {selected}")
-        if args.prepare_only:
-            return
-        result = replay_native(args, row, case, root, source, protocol, solver_digest(spec, row))
-    result = {**result, "replay_of": args.trial}
-    if protocol == "craft08":
-        (args.output / "replay.json").write_text(json.dumps(result, indent=2) + "\n")
-    else:
-        append_jsonl(args.output / "results.jsonl", [result])
+
+    def execute(trial, _directory):
+        _, row = grid[trial["slot_id"]]
+        _, case = case_definition(repo, spec, trial["case_path"], row)
+        if protocol == "claasp-v32":
+            result = replay_legacy(repo, args, trial, row, case)
+        else:
+            root = args.output / "staged"
+            scratch = args.output / "input-check"
+            scratch.mkdir()
+            source, selected = prepare_native(row, case, root, scratch)
+            print(f"{sha256_file(selected)}  {selected}")
+            if args.prepare_only:
+                return None
+            result = replay_native(args, trial, row, case, root, source, protocol)
+        return {**result, "replay_of": trial["slot_id"]}
+
+    return execute, save_craft_replay if protocol == "craft08" else None
