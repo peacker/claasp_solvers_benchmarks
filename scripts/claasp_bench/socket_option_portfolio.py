@@ -1,4 +1,4 @@
-"""Execute and qualify socket-pinned solver portfolios."""
+"""Run socket-pinned portfolios and assess cross-socket timing interference."""
 
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -157,7 +157,9 @@ def portfolio(solver, binary, source, config, seed, cpus, seconds, directory, pa
     return row, start
 
 
-def qualify(root, solver, binary, source, settings, cpus, companion):
+def check_cross_socket_timing(root, solver, binary, source, settings, cpus, companion):
+    """Compare solo and concurrent control timings before running the portfolio."""
+    # Keep the evidence paths used by existing campaign records and sync tools.
     directory = root / "qualification"
     expected = KnownAnswer(settings["expected_status"], settings["objective"])
     rows = []
@@ -189,14 +191,14 @@ def qualify(root, solver, binary, source, settings, cpus, companion):
         rows.append({"repeat": repeat, "seed": seed, "solo": solo, "concurrent": pair, "companion": load,
                      "solo_companion": solo_load, "overlap": overlap, "ratio": ratio,
                      "companion_ratio": companion_ratio, "valid": good})
-        print("qualification", repeat, round(solo["wall_seconds"], 3), round(span, 3),
+        print("cross-socket timing check", repeat, round(solo["wall_seconds"], 3), round(span, 3),
               round(companion_ratio, 3), round(overlap, 3), flush=True)
-    report = qualification_report(rows, cpus, companion, settings["background_cpu"])
+    report = cross_socket_timing_report(rows, cpus, companion, settings["background_cpu"])
     write_json(root / "qualification.json", report)
     return report
 
 
-def qualification_report(rows, cpus, companion, background_cpu):
+def cross_socket_timing_report(rows, cpus, companion, background_cpu):
     mid = median(row["ratio"] for row in rows)
     companion_mid = median(row["companion_ratio"] for row in rows)
     passed = all(abs(ratio - 1) <= MEDIAN_TOLERANCE for ratio in (mid, companion_mid)) and all(

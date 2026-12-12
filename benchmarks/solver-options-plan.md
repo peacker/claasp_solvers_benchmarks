@@ -120,10 +120,10 @@ blocks and report the two round counts separately.
 
 ## Concurrent 32-core comparisons
 
-Keep the one-core campaigns on CPU 20. Qualify 32 distinct cores on
-socket 1 using three matched seed blocks. Compare the 32-worker control
-alone on socket 1 with the same control alongside a single-worker
-control on a separate physical core on socket 0. Also measure that
+Keep the one-core campaigns on CPU 20. Run the cross-socket timing check
+for 32 distinct cores on socket 1 using three matched seed blocks.
+Compare the 32-worker control alone on socket 1 with the same control
+alongside a single-worker control on a separate physical core on socket 0. Also measure that
 single-worker control without the 32-worker load. The existing
 CPU 20 workload stays active in both conditions. This checks for
 additional interference under campaign conditions.
@@ -146,11 +146,11 @@ python3 -u scripts/run_campaign.py run MANIFEST --server private-epyc \
   --claasp-source CLAASP_CHECKOUT --bin-dir BIN_DIR --output OUTPUT
 ```
 
-The [Kissat qualification](../results/evidence/solver-options-32-core/kissat.json)
-and [Open-WBO qualification](../results/evidence/solver-options-32-core/open-wbo.json)
+The [Kissat timing check](../results/evidence/solver-options-32-core/kissat.json)
+and [Open-WBO timing check](../results/evidence/solver-options-32-core/open-wbo.json)
 record the archived timing ratios, overlap, and control outcomes for seeds
-257, 289, and 321. Individual trial replays qualify the machine again before
-starting the benchmark. The dashboard lists the archived CPU and solver
+257, 289, and 321. Individual trial replays repeat the check during
+execution preparation. The dashboard lists the archived CPU and solver
 arguments for every worker. In each trial, worker slots 0 through 31 use the
 base seed plus the slot index, with base seeds 1, 33, and 65.
 
@@ -169,7 +169,7 @@ Maintain a short queue of frozen, approved batches for each socket.
 Record the question, cases, configurations, bounds or reference
 answers, time cap, expected duration, and next checkpoint in each
 manifest. Keep one core per physical core, reserve the sibling of
-any active single-core trial, and qualify concurrent workloads before
+any active single-core trial, and check for timing interference before
 treating their timing as comparable. Give a reservation for another
 project priority over starting the next batch. Stop at a matched
 trial boundary when capacity is needed.
@@ -190,6 +190,6 @@ trial boundary when capacity is needed.
 
 Advance approved manifests after their predecessor's raw logs and
 verification records are copied off the server. Keep calibration
-and qualification runs separate from dashboard rankings. Refill the
+and cross-socket timing checks separate from dashboard rankings. Refill the
 queue with questions selected from verified results so additional
 capacity increases coverage instead of repeating decided comparisons.

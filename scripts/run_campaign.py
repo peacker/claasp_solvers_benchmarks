@@ -25,7 +25,9 @@ from scripts.claasp_bench.option_screen import (
     sha256_file, solver_command, unavailable, verify_build, write_json,
 )
 from scripts.claasp_bench.results import append_jsonl
-from scripts.claasp_bench.socket_option_portfolio import portfolio, qualify, topology, worker_commands
+from scripts.claasp_bench.socket_option_portfolio import (
+    check_cross_socket_timing, portfolio, topology, worker_commands,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 CLAASP_URL = "https://github.com/Crypto-TII/claasp"
@@ -290,6 +292,7 @@ def run(args):
 
 
 def prepare_execution(args, selection):
+    """Prepare inputs, bind CPUs, and run the checks required by the execution settings."""
     spec = selection.spec
     selected = selection.trials
     manifest_path, ref = selection.manifest_path, selection.revision
@@ -417,8 +420,7 @@ def prepare_option_trials(args, spec, selected, environment, progress):
         prepared[slot] = prepare(case, data, engine, binary, solver["build"])
         configurations.setdefault(engine, {})[config] = OPTIONS[engine][config]
 
-    # Select the control from the execution setup. A socket-qualified portfolio
-    # checks its timing and answer together. A single process checks known answers.
+    # Portfolios check cross-socket timing and the control answer during preparation.
     if portfolio_spec:
         solver = selected[0]["solver"]
         engine = solver["engine"]
@@ -428,12 +430,12 @@ def prepare_option_trials(args, spec, selected, environment, progress):
             raise ValueError(f"{control_case.id}: {reason}")
         _, (control_source, _, _) = prepare(control_case, data, engine, binary, solver["build"])
         started = time.monotonic()
-        qualification = qualify(args.output, engine, binary, control_source, portfolio_spec,
-                                worker_cpus, environment.companion)
-        if not qualification["passed"]:
+        timing = check_cross_socket_timing(args.output, engine, binary, control_source, portfolio_spec,
+                                           worker_cpus, environment.companion)
+        if not timing["passed"]:
             progress.update(finished=True, termination="qualification_failed")
             write_json(args.output / "checkpoint.json", progress)
-            raise ValueError("socket qualification failed; see qualification.json")
+            raise ValueError("cross-socket timing check failed (see qualification.json)")
     else:
         started = time.monotonic()
         for engine, options in configurations.items():
