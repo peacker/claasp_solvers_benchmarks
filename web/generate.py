@@ -936,6 +936,7 @@ function readableCategory(value) {
     solver_options_screen: "Solver options screen",
     solver_options_confirmation: "Solver options confirmation",
     solver_options_32_core: "32-core solver option portfolios",
+    paper_balanced_01: "Balanced solver pilot",
     kissat_keccak_options: "Kissat Keccak-800 options",
     minimize_active_sboxes: "Minimize active S-boxes",
     decide_weight_threshold: "Decide weight threshold",
@@ -1253,7 +1254,8 @@ function showReproduction(recipe) {
   const links = document.getElementById("reproduce-links");
   links.replaceChildren();
   for (const [name, url] of [["Campaign", recipe.campaign_url], ["Case", recipe.case_url],
-                             ["Generator", recipe.generator_url], ["Socket qualification", recipe.qualification_url]]) {
+                             ["Generator", recipe.generator_url], ["Socket qualification", recipe.qualification_url],
+                             ["Campaign coverage", recipe.coverage_url]]) {
     if (typeof url !== "string" || !url.startsWith("https://github.com/peacker/claasp_solvers_benchmarks/blob/")) continue;
     const link = document.createElement("a");
     link.href = url;
@@ -1270,7 +1272,8 @@ function showReproduction(recipe) {
     ] : ["Solver arguments", JSON.stringify(recipe.solver_argv)]),
     "",
     "Input SHA-256: " + recipe.input_sha256,
-    "Solver SHA-256: " + recipe.solver_sha256,
+    recipe.solver_sha256 ? "Solver SHA-256: " + recipe.solver_sha256 : "Solver build: " + recipe.solver_build,
+    ...(recipe.timer_sha256 ? ["Timer SHA-256: " + recipe.timer_sha256] : []),
   ].join("\\n");
   document.getElementById("reproduce-dialog").showModal();
 }

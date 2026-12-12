@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "id": "paper-balanced-01-slot-1",
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "cases": [
+    "benchmarks/paper-balanced-01/present_linear_find_optimal_r7b64k80_all_models.json",
+    "benchmarks/paper-balanced-01/simon_differential_find_optimal_r10b32k64_all_models.json",
+    "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models.json"
+  ],
+  "solvers": [
+    {
+      "engine": "kissat",
+      "configuration": "default",
+      "build": "2ebfe4657ca08221125daa91cf678c7cc0b2f1f547d50ced44f238e33e5af2e2"
+    },
+    {
+      "engine": "open-wbo",
+      "configuration": "default",
+      "build": "a0a5917f26aa4d19fce75377ffcadd9b9e42da18dc0fec619c81ad4e8c7c0fe6"
+    },
+    {
+      "engine": "z3",
+      "configuration": "default",
+      "build": "1bfaf5bbe81fd0b7800500ee08eef426aaabe18f8b9c4c4c32adffcd72f86cd5"
+    },
+    {
+      "engine": "chuffed",
+      "configuration": "default",
+      "build": "chuffed@0.13.2"
+    },
+    {
+      "engine": "cp-sat",
+      "configuration": "default",
+      "build": "cp-sat@9.14.6206"
+    },
+    {
+      "engine": "scip",
+      "configuration": "default",
+      "build": "c54b31c0b464351e59cf971bd6cb1ef9602726147d1fe8c64b380eaa5244a9f4"
+    },
+    {
+      "engine": "roundingsat",
+      "configuration": "default",
+      "build": "10157411a75dae4b6afcb7efdc4a4d23578b5a4cf34271882bcf666f6ef029d7"
+    }
+  ],
+  "servers": [
+    "private-epyc"
+  ],
+  "cores": [
+    1
+  ],
+  "timeout_seconds": 300,
+  "seeds": [
+    1
+  ],
+  "schedule": {
+    "shuffle_seed": 314159,
+    "timer_sha256": "efc0d1112e36ec76c14bf7508e287935cf1631d9d0d91fb532802d07aef51cea",
+    "common_weight": {
+      "control_case": "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models_control.json",
+      "control_timeout_seconds": 25
+    }
+  }
+}

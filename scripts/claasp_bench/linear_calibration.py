@@ -50,6 +50,18 @@ def build_relation(parameters, analysis="linear"):
     return model, model.smt_formula()
 
 
+def speck_suite_models(rounds, fixed_input_differences):
+    from claasp.primitives import Speck
+    from claasp.representations.constraints.milp.trails import WordXorDifferentialMILPModel
+    from claasp.representations.constraints.sat.trails import WordXorDifferentialSATModel
+
+    primitive = Speck(number_of_rounds=rounds)
+    options = dict(nonzero_input="plaintext", fixed_input_differences=fixed_input_differences)
+    cnf = WordXorDifferentialSATModel(primitive, **options).cnf_formula()
+    lp = WordXorDifferentialMILPModel(primitive, **options).milp_model()
+    return cnf, lp
+
+
 def check_assignment(model, assignment, objective, limit, analysis="linear"):
     trail = model.decode_characteristic(assignment)
     if not model.check_characteristic(trail):

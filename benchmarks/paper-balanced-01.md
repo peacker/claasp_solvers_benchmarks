@@ -33,16 +33,26 @@ against the original clauses and objective and cross-check reported
 optima against the frozen reference. Publish solver-reported bounds
 with their verification scope.
 
-Use `scripts/prepare-balanced-paper-pilot.py` on the prior staged
-CLAASP inputs to produce the model plan. Stage the binary and Python
-dependencies and `scripts/run-campaign.sh` in the campaign directory.
-Launch with `./run-campaign.sh balanced-paper HOST_SLOT`, using the
-host slot (1 or 3) declared in the plan.
-The staged runtime includes `scripts/claasp_bench/`, `scripts/__init__.py`,
-and `schemas/` at the same paths relative to the campaign directory.
-Use `scripts/sync-option-screen.sh` to copy checkpoint records and raw logs.
-See the [case manifests](paper-balanced-01) and
-[paper evidence register](paper-evidence.md).
+The two panels are recorded in the [slot 1 manifest](paper-balanced-01/slot-1/campaign.json)
+and [slot 3 manifest](paper-balanced-01/slot-3/campaign.json). The archive contains
+25 of 42 planned trials. Slot 3 completed all 21. Slot 1 stopped after four
+records when a witness failed hard-clause verification. The
+[coverage report](../results/evidence/paper-balanced-01/coverage.json) lists the
+17 unrecorded slots and both sets of controls.
+
+Run a manifest through the shared campaign runner on Linux x86-64 with
+the pinned CLAASP checkout, matching solver executables, GNU time named
+`gnu-time`, and an available PySCIPOpt installation. Put the MiniZinc
+2.9.4 driver in the binary directory as `minizinc` with Chuffed and CP-SAT
+registered. The runner verifies the MiniZinc backend versions. The archived
+trials identify those backend versions rather than their executable hashes.
+
+```sh
+scripts/run-campaign.sh matrix MANIFEST --server private-epyc --cpu 20 \
+  --claasp-source CLAASP_CHECKOUT --bin-dir BIN_DIR --output OUTPUT
+```
+
+See the [case manifests](paper-balanced-01) and [paper evidence register](paper-evidence.md).
 
 The solver builds are Kissat 4.0.4, Open-WBO from the MaxSAT Evaluation
 2026 archive, Z3 4.15.4, Chuffed 0.13.2, OR-Tools CP-SAT 9.14.6206,
