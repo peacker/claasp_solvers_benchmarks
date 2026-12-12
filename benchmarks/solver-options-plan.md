@@ -15,15 +15,18 @@ limits. Keep the bare-metal Gurobi sweep as a separate campaign.
   with learned-clause minimization at its default or with `-no-lcm`.
   Keep the same WCNF objective and verify each returned optimum.
 
-Freeze the one-core inputs and binary hashes with
-`scripts/prepare-option-screen.py`. Stage the benchmark package, solver,
-plan, and models together with `scripts/run-campaign.sh`. After
-checking load and CPU topology, use `./run-campaign.sh option-screen CPU`
-with `nohup setsid nice -n 19` as a detached job. The runner tests every
-configuration on a known control and records exact flags, seeds,
-affinity, limits, input hashes, peak RSS, and the container platform.
-Use `scripts/sync-option-screen.sh` on the client to copy the logs and
-checkpoints every 15 minutes.
+The one-core confirmation runs are described by the
+[Kissat manifest](solver-options-confirmation/kissat/campaign.json) and
+[Open-WBO manifest](solver-options-confirmation/campaign.json). Use the
+**Reproduce** links in the dashboard's **Full Database** to replay an
+individual archived trial.
+
+The original one-core screen and the budgeted Keccak-800 follow-up use
+`./run-campaign.sh option-screen CPU` with a staged plan and frozen inputs.
+The legacy runner tests each configuration on a control and records flags,
+seeds, affinity, limits, input hashes, peak RSS, and the container platform.
+The Keccak-800 plan also stops at a complete block of configurations when
+it reaches the campaign time budget.
 
 ## Workload and time budget
 
