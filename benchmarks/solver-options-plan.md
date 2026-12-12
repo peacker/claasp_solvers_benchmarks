@@ -17,9 +17,9 @@ limits. Keep the bare-metal Gurobi sweep as a separate campaign.
 
 Freeze the one-core inputs and binary hashes with
 `scripts/prepare-option-screen.py`. Stage the benchmark package, solver,
-plan, and models together with `scripts/run-option-screen.sh`. After
-checking load and CPU topology, launch the script on the selected CPU
-with `nohup setsid nice -n 19` as a detached job. The launcher tests every
+plan, and models together with `scripts/run-epyc-campaign.sh`. After
+checking load and CPU topology, use `./run-epyc-campaign.sh option-screen CPU`
+with `nohup setsid nice -n 19` as a detached job. The runner tests every
 configuration on a known control and records exact flags, seeds,
 affinity, limits, input hashes, peak RSS, and the container platform.
 Use `scripts/sync-option-screen.sh` on the client to copy the logs and
@@ -115,6 +115,7 @@ a median concurrent-to-baseline ratio within 5%, and every paired
 ratio within 10%, on both lanes. Use DES-04 linear at weight 8 for
 Kissat and PRESENT-07 free-mask linear optimization for Open-WBO.
 The launcher starts the 32-core panel only when its own server passes.
+Launch the staged capsule with `./run-epyc-campaign.sh socket-option-portfolio`.
 
 Use eight held-out cases and three seed blocks for each options pair,
 for 48 trials per solver at a 300-second cap. Each trial runs 32

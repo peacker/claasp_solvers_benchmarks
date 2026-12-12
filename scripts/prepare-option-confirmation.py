@@ -188,7 +188,6 @@ def prepare(root, manifests, screen_binaries, timer):
         shutil.copy2(screen_binaries / solver / "bin" / solver, bin_dir / solver)
         shutil.copy2(timer, bin_dir / "gnu-time")
         stage_runtime(REPO, root / solver)
-        shutil.copy2(REPO / "scripts/run-option-screen.sh", root / solver)
     for label, fields, limit, sat, unsat, proof in reference_pairs(root):
         for threshold, formula, expected in ((limit - 1, unsat, "unsat"), (limit, sat, "sat")):
             case_id = f"{label}-w{threshold:02d}"

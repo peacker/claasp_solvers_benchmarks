@@ -1,4 +1,4 @@
-"""Copy the minimal Python runtime into a staged benchmark capsule."""
+"""Copy the EPYC launcher and its Python runtime into a benchmark capsule."""
 
 from pathlib import Path
 from shutil import copy2, copytree, ignore_patterns
@@ -12,3 +12,4 @@ def stage_runtime(repository: Path, destination: Path) -> None:
              ignore=ignore_patterns("__pycache__"))
     copytree(repository / "schemas", destination / "schemas",
              ignore=ignore_patterns("__pycache__"))
+    copy2(repository / "scripts" / "run-epyc-campaign.sh", destination)

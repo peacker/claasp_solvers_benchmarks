@@ -28,7 +28,6 @@ def prepare(root, screen, timer, previous):
     shutil.copy2(screen / "kissat" / "bin" / "kissat", binaries / "kissat")
     shutil.copy2(timer, binaries / "gnu-time")
     stage_runtime(REPO, root)
-    shutil.copy2(REPO / "scripts/run-option-screen.sh", root)
     manifests = REPO / "benchmarks" / "kissat-keccak-options"
     manifests.mkdir(exist_ok=True)
     cases = []
