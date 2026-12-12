@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+from schemas.campaign import CAMPAIGN_FILENAME
 from schemas.schema import Benchmark, SchemaError, benchmark_from_dict
 
 # Controlled vocabularies for each filename segment (lowercase).
@@ -56,7 +57,7 @@ def check_file_names(path: Path) -> list[str]:
 def iter_manifest_paths(path: Path) -> list[Path]:
     if path.is_file():
         return [path]
-    return sorted(p for p in path.rglob("*.json") if p.is_file())
+    return sorted(p for p in path.rglob("*.json") if p.is_file() and p.name != CAMPAIGN_FILENAME)
 
 
 def load_benchmarks(path: Path) -> list[Benchmark]:
