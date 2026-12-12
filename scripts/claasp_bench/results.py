@@ -57,6 +57,71 @@ def load_result_records(path: Path) -> list[dict[str, Any]]:
     return records
 
 
+NOT_RECORDED = "Not recorded"
+NOT_APPLICABLE = "Not applicable"
+
+OPTIMIZATION_GOALS = {"minimize_trail_weight", "minimize_active_sboxes", "prove_bound"}
+TIMING_FIELDS = (
+    "wall_time_seconds", "build_time_seconds", "solve_time_seconds",
+    "time_to_first_solution_seconds", "proof_time_seconds", "enumeration_time_seconds",
+)
+MEMORY_FIELDS = (
+    ("process_peak_rss_kib", "Process peak RSS", "KiB"),
+    ("portfolio_sampled_peak_rss_kib", "Sampled portfolio peak RSS", "KiB"),
+    ("peak_memory_mb", "Legacy memory", "MB"),
+)
+
+
+def recorded_value(value, missing=NOT_RECORDED):
+    return missing if value is None or isinstance(value, str) and not value.strip() else value
+
+
+def reported_values(record: dict[str, Any]) -> dict[str, Any]:
+    """A consistent view of shared measurements, leaving the original evidence intact."""
+    timing = record["timing"]
+    goal, status = record.get("goal"), record["status"]
+    verification = record.get("verification") or {}
+    witness = verification.get("witness") or {}
+    solver = record.get("solver_output") or {}
+    resources = record.get("resources") or {}
+    provenance = record.get("provenance") or {}
+    reproduction = record.get("reproduction") or {}
+
+    missing_times = {
+        "time_to_first_solution_seconds": NOT_APPLICABLE if status == "unsat" else NOT_RECORDED,
+        "proof_time_seconds": NOT_APPLICABLE if status == "timeout" or (
+            status == "sat" and goal not in OPTIMIZATION_GOALS
+        ) else NOT_RECORDED,
+        "enumeration_time_seconds": NOT_APPLICABLE if goal and goal != "enumerate_trails" else NOT_RECORDED,
+    }
+    values = {field: recorded_value(timing.get(field), missing_times.get(field, NOT_RECORDED))
+              for field in TIMING_FIELDS}
+    objective = witness.get("objective")
+    if objective is None and goal == "prove_bound" and status == "sat":
+        objective = solver.get("total_weight")
+    values["objective"] = recorded_value(
+        objective, NOT_APPLICABLE if (goal and goal not in OPTIMIZATION_GOALS) or status == "unsat" else NOT_RECORDED)
+    if goal == "decide_weight_threshold" and record.get("analysis") == "linear":
+        # The verified weight of an individual trail is not an optimization objective.
+        values["objective"] = NOT_APPLICABLE
+    values["lower_bound"] = recorded_value(
+        verification.get("lower_bound"), NOT_APPLICABLE if goal and goal not in OPTIMIZATION_GOALS else NOT_RECORDED)
+    values["witness_checked"] = recorded_value(
+        witness.get("valid"), NOT_APPLICABLE if status == "unsat" else NOT_RECORDED)
+    values["input_sha256"] = recorded_value(
+        provenance.get("input_sha256") or provenance.get("staged_input_sha256") or reproduction.get("input_sha256"))
+    values["error"] = recorded_value(
+        record.get("error") or verification.get("error"),
+        NOT_APPLICABLE if status in {"optimum", "sat", "unsat"} else NOT_RECORDED)
+
+    # Each recorded kind retains its original scope and unit.
+    memory = next(((resources[field], kind, unit) for field, kind, unit in MEMORY_FIELDS
+                   if resources.get(field) is not None),
+                  (NOT_RECORDED, NOT_RECORDED, NOT_RECORDED))
+    values["peak_memory"], values["memory_kind"], values["memory_unit"] = memory
+    return values
+
+
 def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
     status_counts = Counter(record["status"] for record in records)
     durations = [
