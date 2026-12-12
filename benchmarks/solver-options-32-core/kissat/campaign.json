@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "id": "kissat-options-32-core",
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "cases": [
+    "benchmarks/solver-options-confirmation/present_linear_decide_threshold_r6b64k80w13_sat_s1.json",
+    "benchmarks/solver-options-confirmation/present_linear_decide_threshold_r6b64k80w14_sat_s1.json",
+    "benchmarks/solver-options-confirmation/present_linear_decide_threshold_r6b64k80w13_sat_s2.json",
+    "benchmarks/solver-options-confirmation/present_linear_decide_threshold_r6b64k80w14_sat_s2.json",
+    "benchmarks/solver-options-confirmation/simon_linear_decide_threshold_r9b32k64w13_sat_s1.json",
+    "benchmarks/solver-options-confirmation/simon_linear_decide_threshold_r9b32k64w14_sat_s1.json",
+    "benchmarks/solver-options-confirmation/ascon_linear_decide_threshold_r2s320w3_sat_s1.json",
+    "benchmarks/solver-options-confirmation/ascon_linear_decide_threshold_r2s320w4_sat_s1.json"
+  ],
+  "solvers": [
+    {
+      "engine": "kissat",
+      "configuration": "default",
+      "build": "2ebfe4657ca08221125daa91cf678c7cc0b2f1f547d50ced44f238e33e5af2e2"
+    },
+    {
+      "engine": "kissat",
+      "configuration": "sat",
+      "build": "2ebfe4657ca08221125daa91cf678c7cc0b2f1f547d50ced44f238e33e5af2e2"
+    }
+  ],
+  "servers": [
+    "private-epyc"
+  ],
+  "cores": [
+    32
+  ],
+  "timeout_seconds": 300,
+  "seeds": [
+    1,
+    33,
+    65
+  ],
+  "schedule": {
+    "shuffle_seed": 1043,
+    "portfolio": {
+      "control_case": "benchmarks/solver-options-screen/kissat/des_linear_decide_threshold_r4b64k56w8_sat.json",
+      "expected_status": "sat",
+      "objective": null,
+      "seeds": [
+        257,
+        289,
+        321
+      ],
+      "timeout_seconds": 120,
+      "background_cpu": 20
+    }
+  }
+}

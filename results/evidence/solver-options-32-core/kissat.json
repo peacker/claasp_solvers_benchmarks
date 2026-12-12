@@ -1,0 +1,159 @@
+{
+  "baseline_background_cpu": 20,
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "companion_median_ratio": 1.0177330267371616,
+  "control_case": "benchmarks/solver-options-screen/kissat/des_linear_decide_threshold_r4b64k56w8_sat.json",
+  "engine": "kissat",
+  "input_sha256": "1b698ff6e0946476d7d86f4f57b21d2f0715211101375cc4170388f175dd14e2",
+  "median_ratio": 0.9969058402023401,
+  "median_tolerance": 0.05,
+  "passed": true,
+  "required_overlap": 0.8,
+  "rows": [
+    {
+      "companion": {
+        "objective": null,
+        "started_at": "2026-12-10T22:09:46.297590+00:00",
+        "status": "sat",
+        "wall_seconds": 26.510779328644276,
+        "winner": 0
+      },
+      "companion_ratio": 1.0177330267371616,
+      "concurrent": {
+        "objective": null,
+        "started_at": "2026-12-10T22:09:46.297467+00:00",
+        "status": "sat",
+        "wall_seconds": 16.609250143170357,
+        "winner": 30
+      },
+      "overlap": 0.9999947435373252,
+      "ratio": 0.9721246736608228,
+      "repeat": 1,
+      "seed": 257,
+      "solo": {
+        "objective": null,
+        "started_at": "2026-12-10T22:09:28.557979+00:00",
+        "status": "sat",
+        "wall_seconds": 17.085514433681965,
+        "winner": 30
+      },
+      "solo_companion": {
+        "objective": null,
+        "started_at": "2026-12-10T22:10:13.743896+00:00",
+        "status": "sat",
+        "wall_seconds": 26.048854298889637,
+        "winner": 0
+      },
+      "valid": true
+    },
+    {
+      "companion": {
+        "objective": null,
+        "started_at": "2026-12-10T22:11:23.900475+00:00",
+        "status": "sat",
+        "wall_seconds": 42.759116508066654,
+        "winner": 0
+      },
+      "companion_ratio": 1.0100817441455379,
+      "concurrent": {
+        "objective": null,
+        "started_at": "2026-12-10T22:11:23.900406+00:00",
+        "status": "sat",
+        "wall_seconds": 23.486330054700375,
+        "winner": 20
+      },
+      "overlap": 0.9999966728863505,
+      "ratio": 1.0014597916367343,
+      "repeat": 2,
+      "seed": 289,
+      "solo": {
+        "objective": null,
+        "started_at": "2026-12-10T22:12:07.627765+00:00",
+        "status": "sat",
+        "wall_seconds": 23.45209488272667,
+        "winner": 20
+      },
+      "solo_companion": {
+        "objective": null,
+        "started_at": "2026-12-10T22:10:40.545760+00:00",
+        "status": "sat",
+        "wall_seconds": 42.332332760095596,
+        "winner": 0
+      },
+      "valid": true
+    },
+    {
+      "companion": {
+        "objective": null,
+        "started_at": "2026-12-10T22:12:53.295840+00:00",
+        "status": "sat",
+        "wall_seconds": 25.865654312074184,
+        "winner": 0
+      },
+      "companion_ratio": 1.0282573088763636,
+      "concurrent": {
+        "objective": null,
+        "started_at": "2026-12-10T22:12:53.295773+00:00",
+        "status": "sat",
+        "wall_seconds": 20.87250630557537,
+        "winner": 30
+      },
+      "overlap": 0.9999960684791039,
+      "ratio": 0.9969058402023401,
+      "repeat": 3,
+      "seed": 321,
+      "solo": {
+        "objective": null,
+        "started_at": "2026-12-10T22:12:31.721329+00:00",
+        "status": "sat",
+        "wall_seconds": 20.937289625406265,
+        "winner": 30
+      },
+      "solo_companion": {
+        "objective": null,
+        "started_at": "2026-12-10T22:13:20.130728+00:00",
+        "status": "sat",
+        "wall_seconds": 25.1548460572958,
+        "winner": 0
+      },
+      "valid": true
+    }
+  ],
+  "socket0_companion": 63,
+  "socket1": [
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95
+  ],
+  "solver_sha256": "2ebfe4657ca08221125daa91cf678c7cc0b2f1f547d50ced44f238e33e5af2e2",
+  "trial_tolerance": 0.1
+}

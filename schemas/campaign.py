@@ -101,22 +101,52 @@ def expand_campaign(repo: Path, path: Path):
         schedule = spec["schedule"]
         if not isinstance(schedule, dict):
             raise ValueError("schedule must be an object")
-        check_keys({key: value for key, value in schedule.items() if key != "budget_seconds"},
-                   {"shuffle_seed", "timer_sha256"}, "schedule")
-        positive_values([schedule["shuffle_seed"]], "shuffle_seed")
-        if not isinstance(schedule["timer_sha256"], str) or not SHA256.fullmatch(schedule["timer_sha256"]):
-            raise ValueError("expected a timer SHA-256")
-        if cores != [1] or len({solver["engine"] for solver in solvers}) != 1:
-            raise ValueError("matched scheduling requires one engine and one core")
-        if "budget_seconds" in schedule:
-            positive_values([schedule["budget_seconds"]], "budget_seconds")
-            if schedule["budget_seconds"] <= (spec["timeout_seconds"] + 4) * len(solvers) + 10:
-                raise ValueError("campaign budget must accommodate a complete matched block")
+        positive_values([schedule.get("shuffle_seed")], "shuffle_seed")
+        if len({solver["engine"] for solver in solvers}) != 1:
+            raise ValueError("matched scheduling requires one engine")
+        if "portfolio" in schedule:
+            check_keys(schedule, {"shuffle_seed", "portfolio"}, "portfolio schedule")
+            if cores != [32] or spec["servers"] != ["private-epyc"]:
+                raise ValueError("socket-qualified portfolios require 32 cores on the private EPYC platform")
+            if "default" not in {solver["configuration"] for solver in solvers}:
+                raise ValueError("portfolio qualification requires a default configuration")
+            portfolio = schedule["portfolio"]
+            check_keys(portfolio, {"control_case", "expected_status", "objective", "seeds",
+                                   "timeout_seconds", "background_cpu"}, "portfolio")
+            control_data, _ = read_case(repo, portfolio["control_case"])
+            if not isinstance(control_data.get("input_sha256"), str) or not SHA256.fullmatch(control_data["input_sha256"]):
+                raise ValueError("portfolio qualification requires a frozen control input")
+            control_seeds = positive_values(portfolio["seeds"], "portfolio.seeds")
+            if len(control_seeds) != 3:
+                raise ValueError("portfolio qualification requires three matched control seeds")
+            positive_values([portfolio["timeout_seconds"]], "portfolio.timeout_seconds")
+            if type(portfolio["background_cpu"]) is not int or portfolio["background_cpu"] < 0:
+                raise ValueError("portfolio.background_cpu requires a nonnegative CPU index")
+            expected = (("sat", None), ("unsat", None)) if solvers[0]["engine"] == "kissat" else ()
+            status, value = portfolio["expected_status"], portfolio["objective"]
+            if (status, value) not in expected and (
+                solvers[0]["engine"] != "open-wbo" or status != "optimal" or type(value) is not int or value < 0
+            ):
+                raise ValueError("portfolio control answer is incompatible with its solver")
+        else:
+            check_keys({key: value for key, value in schedule.items() if key != "budget_seconds"},
+                       {"shuffle_seed", "timer_sha256"}, "schedule")
+            if not isinstance(schedule["timer_sha256"], str) or not SHA256.fullmatch(schedule["timer_sha256"]):
+                raise ValueError("expected a timer SHA-256")
+            if cores != [1]:
+                raise ValueError("one-core matched scheduling requires one core")
+            if "budget_seconds" in schedule:
+                positive_values([schedule["budget_seconds"]], "budget_seconds")
+                if schedule["budget_seconds"] <= (spec["timeout_seconds"] + 4) * len(solvers) + 10:
+                    raise ValueError("campaign budget must accommodate a complete matched block")
     trials = []
     for (name, source, case), solver, server, core in product(cases, solvers, spec["servers"], cores):
         settings = {"case_id": case.id, "case_sha256": stable_id(source), "solver": solver,
                     "claasp_revision": spec["claasp_revision"], "server": server, "cores": core,
                     "timeout_seconds": spec["timeout_seconds"]}
+        portfolio = spec.get("schedule", {}).get("portfolio")
+        if portfolio:
+            settings["portfolio"] = portfolio
         config_id = stable_id(settings)
         for attempt, seed in enumerate(seeds, 1):
             trials.append({**settings, "case_path": name, "settings_id": config_id,

@@ -1,0 +1,159 @@
+{
+  "baseline_background_cpu": 20,
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "companion_median_ratio": 1.0256760970366454,
+  "control_case": "benchmarks/solver-options-screen/open-wbo/present_linear_find_optimal_r7b64k80_sat.json",
+  "engine": "open-wbo",
+  "input_sha256": "cfd9ed56150f2531f8c7eb252eaca6b19a86f8e5dada19027e62e9d4d08f303f",
+  "median_ratio": 0.998096880037411,
+  "median_tolerance": 0.05,
+  "passed": true,
+  "required_overlap": 0.8,
+  "rows": [
+    {
+      "companion": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:09:57.766584+00:00",
+        "status": "optimal",
+        "wall_seconds": 25.25912446063012,
+        "winner": 0
+      },
+      "companion_ratio": 1.0173935687165439,
+      "concurrent": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:09:57.766486+00:00",
+        "status": "optimal",
+        "wall_seconds": 28.39342335984111,
+        "winner": 9
+      },
+      "overlap": 0.8896117999056057,
+      "ratio": 0.9841644226745124,
+      "repeat": 1,
+      "seed": 257,
+      "solo": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:09:28.688942+00:00",
+        "status": "optimal",
+        "wall_seconds": 28.85028426721692,
+        "winner": 8
+      },
+      "solo_companion": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:10:26.416683+00:00",
+        "status": "optimal",
+        "wall_seconds": 24.827289298176765,
+        "winner": 0
+      },
+      "valid": true
+    },
+    {
+      "companion": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:11:15.202870+00:00",
+        "status": "optimal",
+        "wall_seconds": 24.401538379490376,
+        "winner": 0
+      },
+      "companion_ratio": 1.0377654272511687,
+      "concurrent": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:11:15.202762+00:00",
+        "status": "optimal",
+        "wall_seconds": 28.798245469108224,
+        "winner": 0
+      },
+      "overlap": 0.8473272583798835,
+      "ratio": 1.0153722485946226,
+      "repeat": 2,
+      "seed": 289,
+      "solo": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:11:44.328804+00:00",
+        "status": "optimal",
+        "wall_seconds": 28.362253852188587,
+        "winner": 1
+      },
+      "solo_companion": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:10:51.441952+00:00",
+        "status": "optimal",
+        "wall_seconds": 23.51353951357305,
+        "winner": 0
+      },
+      "valid": true
+    },
+    {
+      "companion": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:12:41.986146+00:00",
+        "status": "optimal",
+        "wall_seconds": 25.229342164471745,
+        "winner": 0
+      },
+      "companion_ratio": 1.0256760970366454,
+      "concurrent": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:12:41.986049+00:00",
+        "status": "optimal",
+        "wall_seconds": 28.612771740183234,
+        "winner": 26
+      },
+      "overlap": 0.8817510723380964,
+      "ratio": 0.998096880037411,
+      "repeat": 3,
+      "seed": 321,
+      "solo": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:12:13.083080+00:00",
+        "status": "optimal",
+        "wall_seconds": 28.667329106479883,
+        "winner": 11
+      },
+      "solo_companion": {
+        "objective": 12,
+        "started_at": "2026-12-10T22:13:10.888355+00:00",
+        "status": "optimal",
+        "wall_seconds": 24.597767499275506,
+        "winner": 0
+      },
+      "valid": true
+    }
+  ],
+  "socket0_companion": 63,
+  "socket1": [
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95
+  ],
+  "solver_sha256": "a0a5917f26aa4d19fce75377ffcadd9b9e42da18dc0fec619c81ad4e8c7c0fe6",
+  "trial_tolerance": 0.1
+}

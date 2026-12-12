@@ -1,12 +1,8 @@
-"""Qualify concurrent socket use and run an approved 32-worker option panel."""
+"""Execute and qualify socket-pinned solver portfolios."""
 
-import argparse
 from concurrent.futures import ThreadPoolExecutor
-from itertools import product
-import json
 import os
 from pathlib import Path
-import random
 import selectors
 import signal
 from statistics import median
@@ -15,7 +11,7 @@ import sys
 from threading import Barrier
 import time
 
-from .option_screen import OPTIONS, SEEDS, cases_suffix, collect_answer, now, sha256_file, solver_command, write_json
+from .option_screen import OPTIONS, collect_answer, now, solver_command, write_json
 from .socket_qualification import MEDIAN_TOLERANCE, TRIAL_TOLERANCE
 
 WORKER = """
@@ -34,18 +30,19 @@ os.execv(sys.argv[4], sys.argv[4:])
 FINALS = {"kissat": {10, 20}, "open-wbo": {20, 30}}
 
 
-def topology():
+def topology(background_cpu, cores):
     packages = {0: {}, 1: {}}
     for cpu in sorted(os.sched_getaffinity(0)):
         path = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology")
         package = int((path / "physical_package_id").read_text())
         core = int((path / "core_id").read_text())
-        packages[package].setdefault(core, []).append(cpu)
-    socket1 = [threads[0] for threads in packages[1].values()][:32]
-    occupied = next(key for key, cpus in packages[0].items() if 20 in cpus)
+        if package in packages:
+            packages[package].setdefault(core, []).append(cpu)
+    socket1 = [threads[0] for threads in packages[1].values()][:cores]
+    occupied = next((key for key, cpus in packages[0].items() if background_cpu in cpus), None)
+    if occupied is None or len(packages[0]) < 2 or len(socket1) != cores:
+        raise ValueError("portfolio requires the reserved socket-0 CPU, a distinct companion core, and socket-1 workers")
     companion = next(cpus[0] for key, cpus in reversed(packages[0].items()) if key != occupied)
-    if len(socket1) != 32:
-        raise ValueError("socket 1 lacks 32 distinct allowed cores")
     return socket1, companion
 
 
@@ -93,19 +90,21 @@ def wait_ready(fd, count):
             count -= len(data)
 
 
-def portfolio(root, solver, case, config, seed, cpus, seconds, directory, paired_barrier=None):
-    source = root / "models" / f"{case['id']}.{cases_suffix(solver)}"
-    binary = root / "bin" / solver
+def worker_commands(solver, binary, config, seed, count, source):
+    return [solver_command(solver, binary, OPTIONS[solver][config], worker_seed, source)
+            for worker_seed in range(seed, seed + count)]
+
+
+def portfolio(solver, binary, source, config, seed, cpus, seconds, directory, paired_barrier=None):
     directory.mkdir(parents=True)
     gate_read, gate_write = os.pipe()
     ready_read, ready_write = os.pipe()
-    workers, commands = [], []
+    workers = []
+    commands = worker_commands(solver, binary, config, seed, len(cpus), source)
     peak = 0
     winner = None
     try:
-        for slot, cpu in enumerate(cpus):
-            cmd = solver_command(solver, binary, OPTIONS[solver][config], seed + slot, source)
-            commands.append(cmd)
+        for slot, (cpu, cmd) in enumerate(zip(cpus, commands, strict=True)):
             with (directory / f"worker-{slot:02}.log").open("w") as output:
                 workers.append(subprocess.Popen(
                     [sys.executable, "-c", WORKER, str(cpu), str(gate_read), str(ready_write), *cmd],
@@ -148,11 +147,8 @@ def portfolio(root, solver, case, config, seed, cpus, seconds, directory, paired
     if winner is not None:
         log = (directory / f"worker-{winner:02}.log").read_text()
         answer = collect_answer(solver, source, log, workers[winner].returncode)
-    expected = case.get("expected_status")
-    if expected and answer["status"] not in {expected, "timeout"}:
-        raise ValueError(f"{case['id']} returned {answer['status']} instead of {expected}")
-    row = {**answer, "case": case["id"], "seed": seed, "configuration": config, "affinity": cpus,
-           "cores": len(cpus), "timeout_seconds": seconds, "input_sha256": case["sha256"],
+    row = {**answer, "seed": seed, "configuration": config, "affinity": cpus,
+           "cores": len(cpus), "timeout_seconds": seconds,
            "started_at": started_at, "wall_seconds": elapsed, "winner": winner,
            "sampled_peak_rss_kib": peak or None, "worker_commands": commands,
            "worker_exit_codes": [worker.returncode for worker in workers]}
@@ -160,14 +156,13 @@ def portfolio(root, solver, case, config, seed, cpus, seconds, directory, paired
     return row, start
 
 
-def qualify(root, plan, cpus, companion):
-    solver = plan["solver"]
-    case = plan["control"]
+def qualify(root, solver, binary, source, settings, cpus, companion):
     directory = root / "qualification"
     rows = []
-    for repeat, seed in enumerate((257, 289, 321), 1):
+    for repeat, seed in enumerate(settings["seeds"], 1):
         def run(name, lane, barrier=None):
-            return portfolio(root, solver, case, "default", seed, lane, 120, directory / str(repeat) / name, barrier)
+            return portfolio(solver, binary, source, "default", seed, lane, settings["timeout_seconds"],
+                             directory / str(repeat) / name, barrier)
 
         if repeat % 2:
             solo, _ = run("socket1-solo", cpus)
@@ -185,7 +180,7 @@ def qualify(root, plan, cpus, companion):
             solo, _ = run("socket1-solo", cpus)
         span = pair["wall_seconds"]
         overlap = max(0, min(start + span, load_start + load["wall_seconds"]) - max(start, load_start)) / span
-        good = all(row["status"] == case["expected_status"] and row["objective"] == case.get("objective")
+        good = all(row["status"] == settings["expected_status"] and row["objective"] == settings["objective"]
                    and row["wall_seconds"] >= 1 for row in (solo, pair, solo_load, load))
         ratio = span / solo["wall_seconds"]
         companion_ratio = load["wall_seconds"] / solo_load["wall_seconds"]
@@ -194,6 +189,12 @@ def qualify(root, plan, cpus, companion):
                      "companion_ratio": companion_ratio, "valid": good})
         print("qualification", repeat, round(solo["wall_seconds"], 3), round(span, 3),
               round(companion_ratio, 3), round(overlap, 3), flush=True)
+    report = qualification_report(rows, cpus, companion, settings["background_cpu"])
+    write_json(root / "qualification.json", report)
+    return report
+
+
+def qualification_report(rows, cpus, companion, background_cpu):
     mid = median(row["ratio"] for row in rows)
     companion_mid = median(row["companion_ratio"] for row in rows)
     passed = all(abs(ratio - 1) <= MEDIAN_TOLERANCE for ratio in (mid, companion_mid)) and all(
@@ -201,49 +202,7 @@ def qualify(root, plan, cpus, companion):
         and all(abs(row[key] - 1) <= TRIAL_TOLERANCE for key in ("ratio", "companion_ratio"))
         for row in rows
     )
-    report = {"passed": passed, "median_ratio": mid, "companion_median_ratio": companion_mid,
-              "rows": rows, "socket1": cpus,
-              "socket0_companion": companion, "median_tolerance": MEDIAN_TOLERANCE,
-              "trial_tolerance": TRIAL_TOLERANCE, "required_overlap": .8,
-              "baseline_background_cpu": 20}
-    write_json(root / "qualification.json", report)
-    return passed
-
-
-def main(root):
-    plan = json.loads((root / "plan.json").read_text())
-    solver = plan["solver"]
-    cpus, companion = topology()
-    if os.getpriority(os.PRIO_PROCESS, 0) != 19:
-        raise ValueError("launch with nice 19")
-    if sha256_file(root / "bin" / solver) != plan["binary_sha256"]:
-        raise ValueError("staged binary hash differs")
-    for case in [plan["control"], *plan["cases"]]:
-        source = root / "models" / f"{case['id']}.{cases_suffix(solver)}"
-        if sha256_file(source) != case["sha256"]:
-            raise ValueError(f"staged input hash differs for {case['id']}")
-    write_json(root / "campaign.json", {**plan, "started_at": now(), "socket1": cpus, "cores": 32,
-                                       "trials": len(plan["cases"]) * len(SEEDS) * len(plan["configurations"])})
-    if not qualify(root, plan, cpus, companion):
-        print("qualification failed; no portfolio benchmark trials started", flush=True)
-        return
-    rows = []
-    rng = random.Random(1043)
-    blocks = list(product(plan["cases"], SEEDS))
-    rng.shuffle(blocks)
-    for case, seed in blocks:
-        configs = list(plan["configurations"])
-        rng.shuffle(configs)
-        for config in configs:
-            result, _ = portfolio(root, solver, case, config, seed, cpus, 300,
-                                  root / "runs" / case["id"] / str(seed) / config)
-            rows.append(result)
-            write_json(root / "checkpoint.json", {"finished": False, "results": rows})
-            print(len(rows), case["id"], seed, config, result["status"], flush=True)
-    write_json(root / "checkpoint.json", {"finished": True, "results": rows, "finished_at": now()})
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path)
-    main(parser.parse_args().root.resolve())
+    return {"passed": passed, "median_ratio": mid, "companion_median_ratio": companion_mid,
+            "rows": rows, "socket1": cpus, "socket0_companion": companion,
+            "median_tolerance": MEDIAN_TOLERANCE, "trial_tolerance": TRIAL_TOLERANCE,
+            "required_overlap": .8, "baseline_background_cpu": background_cpu}

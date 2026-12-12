@@ -18,6 +18,7 @@ from .maxsat import write_wcnf
 from .metadata import machine_metadata
 from .option_screen import OPTIONS, cases_suffix, control, now, run_trial, sha256_file, solver_command, write_json
 from .results import append_jsonl
+from .socket_option_portfolio import portfolio, qualify, topology, worker_commands
 
 REPO = Path(__file__).resolve().parents[2]
 CLAASP_URL = "https://github.com/Crypto-TII/claasp"
@@ -157,8 +158,8 @@ def unavailable(trial, case, binary):
     )
     if case.goal != ROUTES[engine][0] or case.analysis not in {"linear", "differential"} or not supported_relation:
         return "case relation or task has no adapter for this solver"
-    if trial["cores"] != 1:
-        return "this adapter requires a one-core budget"
+    if trial["cores"] != 1 and "portfolio" not in trial:
+        return "this adapter requires a one-core budget or a qualified portfolio"
     if not binary.is_file() or not os.access(binary, os.X_OK):
         return "requested solver executable is unavailable"
     return None
@@ -178,7 +179,7 @@ def verify_build(engine, binary, build):
     return digest
 
 
-def recipe(path, ref, trial, digest, binary_digest, cpu, timer_digest=None):
+def recipe(path, ref, trial, digest, binary_digest, cpu, timer_digest=None, worker_cpus=None):
     case_path = trial["case_path"]
     engine = trial["solver"]["engine"]
     version = trial["claasp_revision"]
@@ -189,23 +190,36 @@ def recipe(path, ref, trial, digest, binary_digest, cpu, timer_digest=None):
     ]
     generate = join([*CLI, "generate", case_path, "model." + cases_suffix(engine),
                      "--solver", engine, "--claasp-source", "claasp-source", "--claasp-revision", version])
+    affinity_args = ["--cpu", str(cpu)] if worker_cpus is None else []
     verify = join([*CLI, "run", path, "--server", trial["server"], "--trial", trial["slot_id"],
-                   "--claasp-source", "claasp-source", "--bin-dir", "bin", "--cpu", str(cpu), "--output", "replay"])
+                   "--claasp-source", "claasp-source", "--bin-dir", "bin", *affinity_args, "--output", "replay"])
     model_name = "model." + cases_suffix(engine)
     hashes = [(binary_digest, f"bin/{engine}"), (digest, model_name)]
     if timer_digest:
         hashes.append((timer_digest, "bin/gnu-time"))
     checks = [join(["printf", "%s\\n", f"{checksum}  {filename}"]) + " | sha256sum -c -"
               for checksum, filename in hashes]
-    return {
+    config = trial["solver"]["configuration"]
+    binary_path = Path("bin") / engine
+    model_path = Path(model_name)
+    replay = {
         "campaign_url": f"{REPO_URL}/blob/{ref}/{path}", "case_url": f"{REPO_URL}/blob/{ref}/{case_path}",
         "generator_url": f"{REPO_URL}/blob/{ref}/scripts/claasp_bench/campaign.py",
         "claasp_revision": version, "input_sha256": digest, "solver_sha256": binary_digest,
         "commands": [*checkout, generate, *checks, verify],
-        "solver_argv": solver_command(engine, Path("bin") / engine,
-                                      OPTIONS[engine][trial["solver"]["configuration"]], trial["seed"],
-                                      Path("model." + cases_suffix(engine))),
     }
+    if worker_cpus is None:
+        replay["solver_argv"] = solver_command(engine, binary_path, OPTIONS[engine][config], trial["seed"], model_path)
+    else:
+        commands = worker_commands(engine, binary_path, config, trial["seed"], len(worker_cpus), model_path)
+        replay["worker_argv"] = [{"cpu": cpu, "seed": seed, "argv": command}
+                                 for (cpu, seed), command in zip(
+                                     enumerate_worker_seeds(worker_cpus, trial["seed"]), commands, strict=True)]
+    return replay
+
+
+def enumerate_worker_seeds(cpus, base_seed):
+    return zip(cpus, range(base_seed, base_seed + len(cpus)), strict=True)
 
 
 def trial_blocks(selected, schedule):
@@ -246,16 +260,20 @@ def run(args):
     spec, trials = expand_campaign(REPO, path)
     ref = revision(REPO)
     manifest_path = (REPO / path).resolve().relative_to(REPO).as_posix()
-    tracked = ["scripts", "schemas", manifest_path, *spec["cases"]]
+    schedule = spec.get("schedule")
+    portfolio_spec = schedule.get("portfolio") if schedule else None
+    case_paths = [*spec["cases"]]
+    if portfolio_spec:
+        case_paths.append(portfolio_spec["control_case"])
+    tracked = ["scripts", "schemas", manifest_path, *case_paths]
     check = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "HEAD", "--", *tracked], check=False)
     if check.returncode:
         raise ValueError("commit changes to the campaign, cases, and runner before recording a trial")
-    subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", manifest_path, *spec["cases"]],
+    subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", manifest_path, *case_paths],
                    check=True, stdout=subprocess.DEVNULL)
     selected = [t for t in trials if t["server"] == args.server and args.trial in {None, t["slot_id"]}]
     if not selected:
         raise ValueError("no trials selected for this server")
-    schedule = spec.get("schedule")
     matched = schedule is not None and args.trial is None
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=not schedule)
@@ -264,18 +282,24 @@ def run(args):
     runner, label = SERVERS[args.server]
     machine["node"] = label
     run_id = args.run_id or uuid.uuid4().hex
-    allowed = sorted(os.sched_getaffinity(0))
-    cpu = args.cpu if args.cpu is not None else allowed[0]
-    if cpu not in allowed:
-        raise ValueError("requested CPU is outside the available affinity")
-    os.sched_setaffinity(0, {cpu})
     os.environ.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", LC_ALL="C")
-    timer = binaries / "gnu-time" if schedule else Path("/usr/bin/time")
-    if not timer.is_file() or not os.access(timer, os.X_OK):
-        raise ValueError(f"GNU time is required at {timer}")
-    timer_digest = sha256_file(timer) if schedule else None
-    if schedule and timer_digest != schedule["timer_sha256"]:
-        raise ValueError("GNU time executable hash differs from manifest")
+    cpu = timer = timer_digest = worker_cpus = None
+    if portfolio_spec:
+        if args.cpu is not None:
+            raise ValueError("portfolio worker CPUs are determined by socket topology")
+        worker_cpus, companion = topology(portfolio_spec["background_cpu"], spec["cores"][0])
+    else:
+        allowed = sorted(os.sched_getaffinity(0))
+        cpu = args.cpu if args.cpu is not None else allowed[0]
+        if cpu not in allowed:
+            raise ValueError("requested CPU is outside the available affinity")
+        os.sched_setaffinity(0, {cpu})
+        timer = binaries / "gnu-time" if schedule else Path("/usr/bin/time")
+        if not timer.is_file() or not os.access(timer, os.X_OK):
+            raise ValueError(f"GNU time is required at {timer}")
+        timer_digest = sha256_file(timer) if schedule else None
+        if schedule and timer_digest != schedule["timer_sha256"]:
+            raise ValueError("GNU time executable hash differs from manifest")
     if schedule:
         os.setpriority(os.PRIO_PROCESS, 0, 19)
 
@@ -300,19 +324,28 @@ def run(args):
         return digests[key], inputs[input_key]
 
     blocks = trial_blocks(selected, schedule)
-    if matched:
+    if matched or portfolio_spec:
         solver = spec["solvers"][0]
         engine = solver["engine"]
         binary = binaries / engine
-        for path in spec["cases"]:
+        selected_paths = case_paths if matched else [selected[0]["case_path"], portfolio_spec["control_case"]]
+        for path in dict.fromkeys(selected_paths):
             data, case = read_case(REPO, path)
             if reason := unavailable(selected[0], case, binary):
                 raise ValueError(f"{case.id}: {reason}")
             prepare(case, data, engine, binary, solver["build"])
-        configurations = {s["configuration"]: OPTIONS[engine][s["configuration"]] for s in spec["solvers"]}
     progress = {"finished": False, "completed_trials": 0, "planned_trials": len(selected), "termination": "all_trials"}
     started = time.monotonic()
-    if matched:
+    if portfolio_spec:
+        data, control_case = read_case(REPO, portfolio_spec["control_case"])
+        _, (control_source, _, _) = prepare(control_case, data, engine, binary, solver["build"])
+        qualification = qualify(args.output, engine, binary, control_source, portfolio_spec, worker_cpus, companion)
+        if not qualification["passed"]:
+            progress.update(finished=True, termination="qualification_failed")
+            write_json(args.output / "checkpoint.json", progress)
+            raise ValueError("socket qualification failed; see qualification.json")
+    elif matched:
+        configurations = {s["configuration"]: OPTIONS[engine][s["configuration"]] for s in spec["solvers"]}
         control(args.output, engine, binary, timer, configurations)
     budget = schedule.get("budget_seconds") if matched else None
     for trial in approved_blocks(blocks, budget, started, progress):
@@ -332,15 +365,19 @@ def run(args):
         else:
             build_digest, (source, input_digest, generation_seconds) = prepare(
                 case, data, engine, binary, solver["build"])
-            command = solver_command(engine, binary, OPTIONS[engine][solver["configuration"]], trial["seed"], source)
-            measured = run_trial(engine, command, source, directory, trial["timeout_seconds"], timer)
+            if worker_cpus is not None:
+                measured, _ = portfolio(engine, binary, source, solver["configuration"], trial["seed"],
+                                        worker_cpus, trial["timeout_seconds"], directory)
+            else:
+                command = solver_command(engine, binary, OPTIONS[engine][solver["configuration"]], trial["seed"], source)
+                measured = run_trial(engine, command, source, directory, trial["timeout_seconds"], timer)
             status = {"optimal": "optimum", "infeasible": "unsat", "feasible": "sat"}.get(
                 measured["status"], measured["status"])
             if case.execution.expected_status and status not in {case.execution.expected_status, "timeout"}:
                 raise ValueError(f"{case.id}: result disagrees with reference status")
             if status == "optimum" and "reference_optimum" in data and measured["objective"] != data["reference_optimum"]:
                 raise ValueError(f"{case.id}: result disagrees with reference optimum")
-            reproducible = recipe(manifest_path, ref, trial, input_digest, build_digest, cpu, timer_digest)
+            reproducible = recipe(manifest_path, ref, trial, input_digest, build_digest, cpu, timer_digest, worker_cpus)
         value = measured.get("objective")
         checked = measured.get("witness_verified", False)
         result = {
@@ -375,8 +412,18 @@ def run(args):
                            "input_sha256": input_digest},
             "reproduction": reproducible, "availability": reason,
         }
-        if schedule:
+        if timer_digest:
             result["provenance"]["measurement_binary_sha256"] = timer_digest
+        if worker_cpus is not None and measured:
+            result["execution"].update(protocol="socket-qualified-portfolio", observed_threads=len(worker_cpus),
+                                       affinity=worker_cpus)
+            result["solver_output"].update(
+                worker_seeds=[seed for _, seed in enumerate_worker_seeds(worker_cpus, trial["seed"])],
+                winner=measured["winner"],
+            )
+            result["resources"].update(portfolio_sampled_peak_rss_kib=measured["sampled_peak_rss_kib"],
+                                       peak_memory_method="sampled_worker_rss_sum")
+            result["provenance"]["socket_qualification"] = "qualification.json"
         append_jsonl(args.output / "results.jsonl", [result])
         progress["completed_trials"] += 1
         print(f"{case.id} {engine}/{solver['configuration']} seed={trial['seed']} {status}", flush=True)
