@@ -1,0 +1,203 @@
+{
+  "campaign": "paper_balanced_01",
+  "planned_trials": 42,
+  "recorded_trials": 25,
+  "slots": [
+    {
+      "campaign": "benchmarks/paper-balanced-01/slot-1/campaign.json",
+      "controls": [
+        {
+          "objective": 4,
+          "solver": "kissat",
+          "status": "optimum",
+          "wall_time_seconds": 0.26593564730137587
+        },
+        {
+          "objective": 4,
+          "solver": "open-wbo",
+          "status": "optimum",
+          "wall_time_seconds": 0.040787460282444954
+        },
+        {
+          "objective": 4,
+          "solver": "z3",
+          "status": "optimum",
+          "wall_time_seconds": 0.8807111838832498
+        },
+        {
+          "objective": 4,
+          "solver": "chuffed",
+          "status": "optimum",
+          "wall_time_seconds": 0.9127814155071974
+        },
+        {
+          "objective": 4,
+          "solver": "cp-sat",
+          "status": "optimum",
+          "wall_time_seconds": 0.7819983698427677
+        },
+        {
+          "objective": 4,
+          "solver": "scip",
+          "status": "optimum",
+          "wall_time_seconds": 0.4099433571100235
+        },
+        {
+          "objective": 4,
+          "solver": "roundingsat",
+          "status": "optimum",
+          "wall_time_seconds": 0.11871779151260853
+        }
+      ],
+      "exit_code": 1,
+      "finished": false,
+      "first_missing_slot": {
+        "case_path": "benchmarks/paper-balanced-01/present_linear_find_optimal_r7b64k80_all_models.json",
+        "solver": "scip",
+        "trial_slot": "0c6238893936c1712c67dbc274591d5fc7fa380c2c5a683eecb7ca6ec2f5eb0d"
+      },
+      "missing_slots": [
+        {
+          "case_path": "benchmarks/paper-balanced-01/present_linear_find_optimal_r7b64k80_all_models.json",
+          "solver": "scip",
+          "trial_slot": "0c6238893936c1712c67dbc274591d5fc7fa380c2c5a683eecb7ca6ec2f5eb0d"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/present_linear_find_optimal_r7b64k80_all_models.json",
+          "solver": "z3",
+          "trial_slot": "61e995eb264eeede4263d8301a7f4b6feb02cdcfb004fd93f328e33c61769e52"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/present_linear_find_optimal_r7b64k80_all_models.json",
+          "solver": "open-wbo",
+          "trial_slot": "412f3ff8ce3df8e37d55f5257cac9cd4ef4ff32f44abd1804633bbd6404aa1ee"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/simon_differential_find_optimal_r10b32k64_all_models.json",
+          "solver": "chuffed",
+          "trial_slot": "55f5ebc88978d9937f20d4edee430d20fd9682cd23bb259453130314a857cd54"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/simon_differential_find_optimal_r10b32k64_all_models.json",
+          "solver": "scip",
+          "trial_slot": "10262495520c766dd730f7ae67e8ab577ea0453ac5116804098c3d02ce3c83b0"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/simon_differential_find_optimal_r10b32k64_all_models.json",
+          "solver": "kissat",
+          "trial_slot": "0f17a33cbfec9db2dda1f8da55cc57518ca56dceb2f13075d8b824abab3e1458"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/simon_differential_find_optimal_r10b32k64_all_models.json",
+          "solver": "open-wbo",
+          "trial_slot": "6e59adce02248835200a923510ed61b45f991e66f28e1c5a19d8cd4710379fb6"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/simon_differential_find_optimal_r10b32k64_all_models.json",
+          "solver": "roundingsat",
+          "trial_slot": "22c9e0d06f378e5384a1846ac2bd88cafbebff331cafc7af622e648ab168caa5"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/simon_differential_find_optimal_r10b32k64_all_models.json",
+          "solver": "z3",
+          "trial_slot": "560a0e839544dd1be21a8af17b2553010aaf5a5e024fd4348c5a085c149efa33"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/simon_differential_find_optimal_r10b32k64_all_models.json",
+          "solver": "cp-sat",
+          "trial_slot": "10ceaa063fe39ad4fcbcc8038b07c3bd2437908f2e5f2fc3582b0d2bef6c1235"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models.json",
+          "solver": "z3",
+          "trial_slot": "f3515e6b55c5fe9d96fabf749a73d13837b238cd0e980d3d5d201ad815a70a24"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models.json",
+          "solver": "chuffed",
+          "trial_slot": "1f7f2a0b8413e38e23d678248e005fb456d61bbd786a3c6732996e42c194dfd7"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models.json",
+          "solver": "kissat",
+          "trial_slot": "8041c14031ba016a11203b7efb1ca6ef8f7e711bcca006842e35b7b37fb4b462"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models.json",
+          "solver": "roundingsat",
+          "trial_slot": "afd2b64bc1bd234cea18bc7d576d7cbd52aa1a47412052f11a8985fd503a6aa9"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models.json",
+          "solver": "scip",
+          "trial_slot": "878a33ba6d18aa9c0d7086eded0141c3ea35207456646c72a08dc0c8e2691a4c"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models.json",
+          "solver": "cp-sat",
+          "trial_slot": "3e30c1f00c5485c644323f7f9a9afc39ab4f795190ed8215927cb9914c511f08"
+        },
+        {
+          "case_path": "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models.json",
+          "solver": "open-wbo",
+          "trial_slot": "5159dbbe37387cdf1287dc7981ef68c2db1a065bdb9099cabb897a7c7b081eaa"
+        }
+      ],
+      "planned_trials": 21,
+      "recorded_trials": 4,
+      "termination": "Runner stopped after a witness failed hard-clause verification."
+    },
+    {
+      "campaign": "benchmarks/paper-balanced-01/slot-3/campaign.json",
+      "controls": [
+        {
+          "objective": 4,
+          "solver": "kissat",
+          "status": "optimum",
+          "wall_time_seconds": 0.2655244767665863
+        },
+        {
+          "objective": 4,
+          "solver": "open-wbo",
+          "status": "optimum",
+          "wall_time_seconds": 0.040212348103523254
+        },
+        {
+          "objective": 4,
+          "solver": "z3",
+          "status": "optimum",
+          "wall_time_seconds": 0.8806227743625641
+        },
+        {
+          "objective": 4,
+          "solver": "chuffed",
+          "status": "optimum",
+          "wall_time_seconds": 0.9654316753149033
+        },
+        {
+          "objective": 4,
+          "solver": "cp-sat",
+          "status": "optimum",
+          "wall_time_seconds": 0.810806468129158
+        },
+        {
+          "objective": 4,
+          "solver": "scip",
+          "status": "optimum",
+          "wall_time_seconds": 0.4076356068253517
+        },
+        {
+          "objective": 4,
+          "solver": "roundingsat",
+          "status": "optimum",
+          "wall_time_seconds": 0.12448946386575699
+        }
+      ],
+      "exit_code": 0,
+      "finished": true,
+      "missing_slots": [],
+      "planned_trials": 21,
+      "recorded_trials": 21
+    }
+  ]
+}

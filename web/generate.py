@@ -1254,7 +1254,8 @@ function showReproduction(recipe) {
   const links = document.getElementById("reproduce-links");
   links.replaceChildren();
   for (const [name, url] of [["Campaign", recipe.campaign_url], ["Case", recipe.case_url],
-                             ["Generator", recipe.generator_url], ["Socket qualification", recipe.qualification_url]]) {
+                             ["Generator", recipe.generator_url], ["Socket qualification", recipe.qualification_url],
+                             ["Campaign coverage", recipe.coverage_url]]) {
     if (typeof url !== "string" || !url.startsWith("https://github.com/peacker/claasp_solvers_benchmarks/blob/")) continue;
     const link = document.createElement("a");
     link.href = url;
