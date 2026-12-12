@@ -1262,6 +1262,7 @@ function showReproduction(recipe) {
   document.getElementById("reproduce-recipe").textContent = [
     ...recipe.commands,
     "",
+    ...(recipe.historical ? ["Replay recipe linked to an archived trial.", ""] : []),
     "Solver arguments",
     JSON.stringify(recipe.solver_argv),
     "",

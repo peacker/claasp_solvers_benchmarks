@@ -22,7 +22,7 @@ MODEL_FILES = ("model.lp", "model.cnf", "model.mzn", "model.smt2")
 
 
 def build_relation(parameters, analysis="linear"):
-    from claasp.primitives import Ascon, DES, Present, Simon
+    from claasp.primitives import Ascon, DES, Present, Simon, Speck
     from claasp.representations.constraints.smt.word_xor_linear import WordXorLinearSMTModel
 
     rounds = parameters["number_of_rounds"]
@@ -30,6 +30,7 @@ def build_relation(parameters, analysis="linear"):
     constructors = {
         "present-80": lambda: Present(key_bit_size=80, number_of_rounds=rounds),
         "simon-32-64": lambda: Simon(block_bit_size=32, key_bit_size=64, number_of_rounds=rounds),
+        "speck-32-64": lambda: Speck(number_of_rounds=rounds),
         "des": lambda: DES(number_of_rounds=rounds, number_of_sboxes=8),
         "ascon": lambda: Ascon(number_of_rounds=rounds),
     }
