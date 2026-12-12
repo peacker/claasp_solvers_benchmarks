@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from claasp_bench.maxsat import read_answer, write_wcnf
+from scripts.claasp_bench.maxsat import read_answer, write_wcnf
 
 
 class MaxsatEncodingTests(unittest.TestCase):

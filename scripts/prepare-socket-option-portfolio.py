@@ -10,7 +10,8 @@ import sys
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from claasp_bench.option_screen import cases_suffix, sha256_file, write_json
+from scripts.claasp_bench.capsule import stage_runtime
+from scripts.claasp_bench.option_screen import cases_suffix, sha256_file, write_json
 
 PLANS = {
     "kissat": {
@@ -36,7 +37,7 @@ def prepare(root, staged_screen, staged_confirmation):
         folder = root / solver
         (folder / "models").mkdir(parents=True)
         shutil.copytree(confirmation / "bin", folder / "bin")
-        shutil.copytree(REPO / "claasp_bench", folder / "claasp_bench", ignore=shutil.ignore_patterns("__pycache__"))
+        stage_runtime(REPO, folder)
         shutil.copy2(REPO / "scripts/run-socket-option-portfolio.sh", folder)
         first = json.loads((screen / "plan.json").read_text())
         second = json.loads((confirmation / "plan.json").read_text())

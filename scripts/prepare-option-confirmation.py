@@ -11,9 +11,10 @@ import sys
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from claasp_bench.linear_calibration import build_relation, check_assignment
-from claasp_bench.maxsat import write_wcnf
-from claasp_bench.option_screen import sha256_file, write_json
+from scripts.claasp_bench.capsule import stage_runtime
+from scripts.claasp_bench.linear_calibration import build_relation, check_assignment
+from scripts.claasp_bench.maxsat import write_wcnf
+from scripts.claasp_bench.option_screen import sha256_file, write_json
 
 CAMPAIGN = "solver_options_confirmation"
 CASES = {
@@ -186,8 +187,7 @@ def prepare(root, manifests, screen_binaries, timer):
         bin_dir.mkdir()
         shutil.copy2(screen_binaries / solver / "bin" / solver, bin_dir / solver)
         shutil.copy2(timer, bin_dir / "gnu-time")
-        shutil.copytree(REPO / "claasp_bench", root / solver / "claasp_bench",
-                        ignore=shutil.ignore_patterns("__pycache__"))
+        stage_runtime(REPO, root / solver)
         shutil.copy2(REPO / "scripts/run-option-screen.sh", root / solver)
     for label, fields, limit, sat, unsat, proof in reference_pairs(root):
         for threshold, formula, expected in ((limit - 1, unsat, "unsat"), (limit, sat, "sat")):

@@ -129,7 +129,7 @@ def model_command(root, source, engine, seconds):
                                     "-rnd-seed=1", "-rnd-freq=0.01"]),
         "roundingsat": ("model.opb", [str(root / "bin/roundingsat"), "--print-sol=1", "--verbosity=0"]),
         "z3": ("optimize.smt2", [str(root / "bin/z3"), "-smt2"]),
-        "scip": ("model.lp", [sys.executable, "-m", "claasp_bench.balanced_paper", "--scip-worker",
+        "scip": ("model.lp", [sys.executable, "-m", "scripts.claasp_bench.balanced_paper", "--scip-worker",
                               str(max(.1, seconds - 1))]),
     }
     if engine in {"chuffed", "cp-sat"}:

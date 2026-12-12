@@ -8,6 +8,22 @@ Each benchmark encodes a cryptanalytic challenge (XOR differential/linear trail 
 
 ---
 
+## Repository layout
+
+- [benchmarks/](benchmarks/) holds campaign manifests and protocols.
+- [scripts/](scripts/) holds runner, verification, and staging tools.
+- [schemas/](schemas/) holds the shared Python definitions for manifests,
+  results, and benchmark categories.
+- [results/](results/) holds reviewed result bundles under
+  `verified/` and historical bundles under `legacy/`.
+- [web/](web/) holds the static dashboard generator and assets.
+- [docker/](docker/) holds container build recipes.
+- [tests/](tests/) holds tests and synthetic fixtures.
+- [.github/workflows/](.github/workflows/) holds the CI and Pages workflow.
+
+Run repository CLI commands from the repository root with
+`python -m scripts.claasp_bench`. Use `_build/` for local output.
+
 ## Benchmark taxonomy
 
 Each manifest identifies a task (`goal`), cryptanalytic property (`analysis`), primitive, and instance conditions (`parameters`). For the bare-metal pilot, the manifest specifies the round construction, nonlinear operations, free endpoints, nonzero input condition, key-difference assumption, and any weight limit. An SPN or Feistel construction can be filtered independently of its nonlinear operation and of the primitive family.
@@ -68,7 +84,7 @@ All segments are lowercase and separated by underscores. The params segment uses
 | `speck_linear_find_all_fixed_weight_multicores_r2b8k16w1_all_models.json` | Speck-8/16 · linear · enumerate fixed-weight-1 · multi-core · 2 rounds · all model families |
 | `speck_differential_find_one_r5b32k64_sat_v2.json` | same as first row, second version (note: `v2`) |
 
-The naming convention is enforced by `python -m claasp_bench validate benchmarks` (run in CI on every push and pull request) and by the unit test `test_benchmark_file_names_follow_naming_convention`.
+The naming convention is enforced by `python -m scripts.claasp_bench validate benchmarks` (run in CI on every push and pull request) and by the unit test `test_benchmark_file_names_follow_naming_convention`.
 
 ---
 
@@ -81,7 +97,7 @@ Create a JSON file in the appropriate tier directory:
 - `benchmarks/smoke/` — legacy Docker smoke cases
 - `benchmarks/extended/` — legacy Docker extended cases
 - `benchmarks/pilot/` — native bare-metal calibration cases
-- `benchmarks/fixtures/` — deterministic synthetic fixtures (no Docker, used for validation)
+- `tests/fixtures/` — deterministic synthetic fixtures (no Docker, used for validation)
 
 ### Example: Speck differential find-one, all solver families
 
@@ -124,7 +140,7 @@ CI validates the manifest, runs fixture checks, and previews the dashboard. Time
 Before opening a PR, validate locally:
 
 ```bash
-python -m claasp_bench validate benchmarks
+python -m scripts.claasp_bench validate benchmarks
 ```
 
 ---
@@ -134,26 +150,26 @@ python -m claasp_bench validate benchmarks
 Validate all benchmark definitions:
 
 ```bash
-python -m claasp_bench validate benchmarks
+python -m scripts.claasp_bench validate benchmarks
 ```
 
 Run deterministic fixture benchmarks (no Docker required):
 
 ```bash
-python -m claasp_bench run benchmarks/fixtures --output results --runner synthetic
+python -m scripts.claasp_bench run tests/fixtures --output _build/fixtures --runner synthetic
 ```
 
 Run the smoke benchmark suite with Docker:
 
 ```bash
-python -m claasp_bench run benchmarks/smoke --output results --runner docker
+python -m scripts.claasp_bench run benchmarks/smoke --output _build/smoke --runner docker
 ```
 
 Generate reports:
 
 ```bash
-python -m claasp_bench report results --output results/report.md
-python -m claasp_bench site results --output _site
+python -m scripts.claasp_bench report results --output _build/report.md
+python -m scripts.claasp_bench site results --output _site
 ```
 
 ---
@@ -166,19 +182,19 @@ On the bare-metal server, use a sibling checkout of this harness and the prepare
 
 ```sh
 export PYTHONPATH="$PWD:$PWD/../suite-v1:$PWD/../suite-v1/solvers/python:$PWD/../suite-v1/solvers/pilot-python"
-python3 -m claasp_bench.bare_metal benchmarks/pilot \
+python3 -m scripts.claasp_bench.bare_metal benchmarks/pilot \
   --root ../suite-v1 --output ../suite-v1/runs/pilot-v5 --dry-run
-python3 -m claasp_bench.bare_metal benchmarks/pilot \
+python3 -m scripts.claasp_bench.bare_metal benchmarks/pilot \
   --root ../suite-v1 --output ../suite-v1/runs/pilot-v5
 ```
 
 To keep the full campaign running after disconnecting, start `scripts/run-bare-metal-campaign.sh STAGED_ROOT OUTPUT_ROOT` in a detached terminal on the server. It saves separate pilot and follow-up result sets.
 
-The pilot uses 10 cases, one physical core, and 300 seconds per solver. Completed runs are resumable from per-trial records. For the follow-up, `python3 -m claasp_bench.bare_metal_followup` selects one conclusive case per task, analysis, and decision outcome, favoring cases completed by multiple solver families in 5–120 seconds. These are calibration follow-ups and should be reported separately from independent evaluation cases. The follow-up can request 1, 8, and 32 cores with three trials per configuration. Gurobi is capped at eight threads on this server, and the RC2 configuration uses one core.
+The pilot uses 10 cases, one physical core, and 300 seconds per solver. Completed runs are resumable from per-trial records. For the follow-up, `python3 -m scripts.claasp_bench.bare_metal_followup` selects one conclusive case per task, analysis, and decision outcome, favoring cases completed by multiple solver families in 5–120 seconds. These are calibration follow-ups and should be reported separately from independent evaluation cases. The follow-up can request 1, 8, and 32 cores with three trials per configuration. Gurobi is capped at eight threads on this server, and the RC2 configuration uses one core.
 
 ## Continuous benchmark site
 
-GitHub Actions validates manifests, runs fixtures and unit tests, and generates the dashboard. It consumes reviewed result bundles placed in `published-results/`, checking the CLAASP revision and runner before rendering. Fixture records provide a preview before the first reviewed v5 bundle is published. The server runs benchmarks independently of inbound GitHub access. Published results use the platform label “AMD EPYC 7763 bare metal”.
+GitHub Actions validates manifests, runs fixtures and unit tests, and generates the dashboard. It consumes reviewed result bundles placed in `results/verified/`, checking the CLAASP revision and runner before rendering. Fixture records provide a preview before the first reviewed v5 bundle is published. The server runs benchmarks independently of inbound GitHub access. Published results use the platform label “AMD EPYC 7763 bare metal”.
 
 ## Result schema
 
@@ -214,7 +230,7 @@ witness weight when SAT and do not report an optimum or optimization bound.
 Export from the checkout named by `CLAASP_REVISION`:
 
 ```sh
-PYTHONPATH=/path/to/pinned/claasp/src python3 -m claasp_bench.linear_calibration \
+PYTHONPATH=/path/to/pinned/claasp/src python3 -m scripts.claasp_bench.linear_calibration \
   benchmarks/linear-calibration /path/to/staging \
   --claasp-revision "$(cat CLAASP_REVISION)" --kissat /path/to/kissat
 ```

@@ -4,9 +4,12 @@ import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
+import sys
 
-from claasp_bench.peak_memory import collect_peak_memory
-from claasp_bench.results import load_result_records
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.claasp_bench.peak_memory import collect_peak_memory
+from scripts.claasp_bench.results import load_result_records
 
 
 def record_key(record):

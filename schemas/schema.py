@@ -137,7 +137,7 @@ def benchmark_from_dict(data: dict[str, Any], source_path: str | None = None) ->
             )
 
     if "solver_configurations" in task:
-        from .solver_config import parse_solver_configurations
+        from scripts.claasp_bench.solver_config import parse_solver_configurations
 
         try:
             if runner != "bare_metal" or kind != "staged_model":

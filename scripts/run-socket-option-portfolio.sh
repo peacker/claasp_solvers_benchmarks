@@ -16,4 +16,4 @@ lscpu -e=CPU,CORE,SOCKET,NODE > topology.txt
 for item in cpu.max cpuset.cpus.effective memory.max; do
     cat "/sys/fs/cgroup/$item" > "$item"
 done
-python3 -u -m claasp_bench.socket_option_portfolio .
+python3 -u -m scripts.claasp_bench.socket_option_portfolio .

@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from .schema import Benchmark, SchemaError, benchmark_from_dict
+from schemas.schema import Benchmark, SchemaError, benchmark_from_dict
 
 # Controlled vocabularies for each filename segment (lowercase).
 _ANALYSES = "|".join([

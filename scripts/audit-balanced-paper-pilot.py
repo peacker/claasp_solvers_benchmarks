@@ -10,9 +10,9 @@ import sys
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from claasp_bench.balanced_paper import FAMILIES, objective
-from claasp_bench.option_screen import sha256_file, verify_witness
-from claasp_bench.schema import validate_result
+from scripts.claasp_bench.balanced_paper import FAMILIES, objective
+from scripts.claasp_bench.option_screen import sha256_file, verify_witness
+from schemas.schema import validate_result
 
 
 def audit(snapshots, staged, require_complete):
