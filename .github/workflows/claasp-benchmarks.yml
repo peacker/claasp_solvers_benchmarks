@@ -29,7 +29,7 @@ jobs:
         run: |
           python -m scripts.claasp_bench validate benchmarks
           python -m scripts.claasp_bench validate tests/fixtures
-          python -m scripts.claasp_bench.campaign preview > expanded-campaigns.jsonl
+          python -u scripts/run_campaign.py preview > expanded-campaigns.jsonl
       - name: Run synthetic fixture benchmarks
         run: python -m scripts.claasp_bench run tests/fixtures --output _build/fixtures --runner synthetic --fail-on-benchmark-error
       - name: Test benchmark harness

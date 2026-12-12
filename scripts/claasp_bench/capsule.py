@@ -12,4 +12,4 @@ def stage_runtime(repository: Path, destination: Path) -> None:
              ignore=ignore_patterns("__pycache__"))
     copytree(repository / "schemas", destination / "schemas",
              ignore=ignore_patterns("__pycache__"))
-    copy2(repository / "scripts" / "run-campaign.sh", destination)
+    copy2(repository / "scripts" / "run_campaign.py", scripts)

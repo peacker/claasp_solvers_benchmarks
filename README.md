@@ -36,7 +36,7 @@ seeds. Trial IDs distinguish runs, while the settings ID groups
 requested configurations across campaigns.
 
 ```sh
-python3 -m scripts.claasp_bench.campaign preview benchmarks/campaign-example/campaign.json
+python3 -u scripts/run_campaign.py preview benchmarks/campaign-example/campaign.json
 ```
 
 CI attaches the expanded trial list to its validation artifacts.
@@ -54,7 +54,7 @@ To run the private EPYC profile with an existing pinned CLAASP checkout
 and solvers, run the same launcher on that host:
 
 ```sh
-scripts/run-campaign.sh matrix benchmarks/campaign-example/campaign.json \
+python3 -u scripts/run_campaign.py run benchmarks/campaign-example/campaign.json \
   --server private-epyc --claasp-source /path/to/claasp --bin-dir /path/to/bin \
   --output _build/private-campaign
 ```
