@@ -134,9 +134,42 @@ def generate(case, directory):
     put(directory / "model.mzn", cp.source())
 
 
-def render(source, target, limit):
-    from .campaign import at_most
+def at_most(variables, threshold, count):
+    """Encode exact prefix counts up to threshold+1 using Tseitin definitions."""
+    if threshold < 0:
+        return count, [()]
+    if threshold >= len(variables):
+        return count, []
+    clauses = []
+    past = [True] + [False] * (threshold + 1)
 
+    def negate(lit):
+        return not lit if type(lit) is bool else -lit
+
+    def add(*lits):
+        if not any(lit is True for lit in lits):
+            clauses.append(tuple(lit for lit in lits if lit is not False))
+
+    for index, var in enumerate(variables, 1):
+        current = [True]
+        for k in range(1, threshold + 2):
+            if k > index:
+                current.append(False)
+                continue
+            count += 1
+            equal, keep, step = count, past[k], past[k-1]
+            # equal <=> keep OR (var AND step)
+            add(negate(keep), equal)
+            add(-var, negate(step), equal)
+            add(-equal, keep, var)
+            add(-equal, keep, step)
+            current.append(equal)
+        past = current
+    add(negate(past[threshold+1]))
+    return count, clauses
+
+
+def render(source, target, limit):
     normal = source.read_text()
     if source.suffix == ".cnf":
         objective = json.loads(source.with_name("objective.json").read_text())
