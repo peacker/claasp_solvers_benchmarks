@@ -5,11 +5,13 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from schemas.campaign import expand_campaign
 from scripts.claasp_bench.archive_replay import load_archive
+from scripts import run_campaign
 from scripts.run_campaign import approved_blocks, recipe, trial_blocks
 from scripts.claasp_bench.loader import load_benchmarks
 from scripts.claasp_bench.socket_option_portfolio import qualification_report
@@ -128,3 +130,35 @@ class CampaignTests(unittest.TestCase):
                          ["cp-sat", "roundingsat", "chuffed", "kissat", "scip", "z3", "open-wbo"])
         self.assertTrue(all(len(b) == 7 and all(t["cores"] == 1 and t["seed"] == 1 for t in b)
                             for b in blocks))
+
+    def test_one_process_controls_follow_selected_solver_settings(self):
+        paths = [EXAMPLE, Path("benchmarks/solver-options-screen/kissat/campaign.json")]
+        for path in paths:
+            spec, trials = expand_campaign(REPO, path)
+            selected = [next(t for t in trials if t["solver"]["configuration"] == "sat")]
+            for trial_arg in (None, selected[0]["slot_id"]):
+                with self.subTest(path=path, selected_slot=trial_arg), tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp).resolve()
+                    args = SimpleNamespace(output=root, bin_dir=root, claasp_source=root,
+                                           server=selected[0]["server"], trial=trial_arg)
+                    environment = run_campaign.TrialEnvironment(str(path), "ref", 0, root / "time", None, None, None)
+                    events = []
+
+                    def generate(*_):
+                        events.append("input")
+                        return "input"
+
+                    def check(*_):
+                        events.append("control")
+
+                    with patch.object(run_campaign, "unavailable", return_value=None), \
+                         patch.object(run_campaign, "add_claasp"), \
+                         patch.object(run_campaign, "verify_build", return_value="binary"), \
+                         patch.object(run_campaign, "generate_input", side_effect=generate), \
+                         patch.object(run_campaign, "control", side_effect=check) as control, \
+                         patch.object(run_campaign, "run_trial") as solver:
+                        run_campaign.prepare_option_trials(args, spec, selected, environment, {})
+                        self.assertEqual(events, ["input", "control"])
+                        control.assert_called_once_with(root, "kissat", root / "kissat", root / "time",
+                                                        {"sat": ("--sat",)})
+                        solver.assert_not_called()

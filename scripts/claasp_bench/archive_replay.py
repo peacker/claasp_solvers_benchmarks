@@ -234,7 +234,7 @@ def recipe(spec, manifest, path, row, slot, ref, repo_url):
     return replay
 
 
-def replay_legacy(repo, args, description, row, case):
+def prepare_legacy_replay(repo, args, description, row, case):
     from .runner import DockerRunner
 
     image = args.legacy_image
@@ -248,13 +248,20 @@ def replay_legacy(repo, args, description, row, case):
         "family": solver["solver_family"], "solver": description["solver"]["engine"],
         "metadata": {target: solver[key] for target, key in keys.items() if solver.get(key) is not None},
     }
-    result = DockerRunner(repo, image=image, mount_source=False, archive_selection=selection).run(case, args.output)
-    if not isinstance(result, list) or len(result) != 1 or result[0]["benchmark_id"] != row["benchmark_id"]:
-        raise ValueError(f"archived Docker replay did not execute the selected solver: {result}")
-    return result[0]
+    runner = DockerRunner(repo, image=image, mount_source=False, archive_selection=selection)
+
+    def execute():
+        # The worker validates the recorded CLAASP version and solver registry
+        # inside the supplied image before starting any timed solver call.
+        result = runner.run(case, args.output)
+        if not isinstance(result, list) or len(result) != 1 or result[0]["benchmark_id"] != row["benchmark_id"]:
+            raise ValueError(f"archived Docker replay did not execute the selected solver: {result}")
+        return result[0]
+
+    return execute
 
 
-def replay_native(args, description, row, case, root, source, protocol):
+def prepare_native_replay(args, description, row, case, root, source, protocol):
     from .bare_metal import COMMANDS, read_lp, trial
 
     suite = args.suite_root.resolve(strict=True) if args.suite_root else None
@@ -304,43 +311,43 @@ def replay_native(args, description, row, case, root, source, protocol):
     if build and SHA256.fullmatch(build) and (binary is None or sha256_file(binary) != build):
         raise ValueError(f"{engine}: supplied binary does not match the recorded executable digest")
     if protocol == "craft08":
-        return native_driver.base.trial(engine, args.output, cores, repeat - 1, seconds, read_lp(source / "model.lp"))
+        model = read_lp(source / "model.lp")
+        return lambda: native_driver.base.trial(engine, args.output, cores, repeat - 1, seconds, model)
     stride = 32 if engine in {"z3", "chuffed", "kissat", "open-wbo"} else 1
     execution = replace(case.execution, num_threads=cores, timeout_seconds=seconds,
                         seed=description["seed"] - stride * (repeat - 1))
     case = replace(case, execution=execution)
-    return trial(case, engine, root, args.output / "runs", description["claasp_revision"], repeat, cpu=affinity[0])
+    return lambda: trial(case, engine, root, args.output / "runs", description["claasp_revision"], repeat,
+                         cpu=affinity[0])
 
 
 def save_craft_replay(output, row):
     write_json(output / "replay.json", row)
 
 
-def archived_executor(repo, args, spec, grid, add_claasp):
-    """Prepare the archive's solver adapter and any historical output format."""
+def archived_executor(repo, args, spec, selected_trial, grid, add_claasp):
+    """Prepare one archive replay using the checks its solver environment supports."""
     protocol = spec["archive"]["protocol"]
+    _, row = grid[selected_trial["slot_id"]]
+    _, case = case_definition(repo, spec, selected_trial["case_path"], row)
     if protocol == "claasp-v32":
         if args.prepare_only:
             raise ValueError("this archived CLAASP API constructs its input inside the Docker worker")
+        replay = prepare_legacy_replay(repo, args, selected_trial, row, case)
     else:
         if args.claasp_source is None:
             raise ValueError("native archive replay requires --claasp-source at the recorded v5 revision")
         add_claasp(args.claasp_source, spec["claasp_revision"])
+        root = args.output / "staged"
+        scratch = args.output / "input-check"
+        scratch.mkdir()
+        source, selected = prepare_native(row, case, root, scratch)
+        print(f"{sha256_file(selected)}  {selected}")
+        if args.prepare_only:
+            return lambda _trial, _directory: None, None
+        replay = prepare_native_replay(args, selected_trial, row, case, root, source, protocol)
 
     def execute(trial, _directory):
-        _, row = grid[trial["slot_id"]]
-        _, case = case_definition(repo, spec, trial["case_path"], row)
-        if protocol == "claasp-v32":
-            result = replay_legacy(repo, args, trial, row, case)
-        else:
-            root = args.output / "staged"
-            scratch = args.output / "input-check"
-            scratch.mkdir()
-            source, selected = prepare_native(row, case, root, scratch)
-            print(f"{sha256_file(selected)}  {selected}")
-            if args.prepare_only:
-                return None
-            result = replay_native(args, trial, row, case, root, source, protocol)
-        return {**result, "replay_of": trial["slot_id"]}
+        return {**replay(), "replay_of": trial["slot_id"]}
 
     return execute, save_craft_replay if protocol == "craft08" else None

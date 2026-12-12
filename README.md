@@ -39,6 +39,14 @@ requested configurations across campaigns.
 python3 -u scripts/run_campaign.py preview benchmarks/campaign-example/campaign.json
 ```
 
+The runner follows four steps for a new campaign or an archived replay.
+It validates and expands the manifest, prepares the selected execution,
+runs the trials, and saves results as they arrive. Preparation checks
+follow the solver and execution settings. Single-process Kissat and
+Open-WBO runs check a known answer for each selected configuration.
+Socket-qualified portfolios check both the answer and timing interference.
+The common-weight optimization adapter checks a known optimum.
+
 CI attaches the expanded trial list to its validation artifacts.
 On merge, the campaign workflow runs the GitHub-hosted Linux profile,
 stores one reviewed-format JSONL record per attempt under
