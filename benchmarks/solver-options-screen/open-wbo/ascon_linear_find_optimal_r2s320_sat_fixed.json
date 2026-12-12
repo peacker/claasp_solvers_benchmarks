@@ -1,0 +1,34 @@
+{
+  "primitive": "Ascon",
+  "primitive_family": "permutation",
+  "analysis": "linear",
+  "goal": "minimize_trail_weight",
+  "tier": "extended",
+  "parameters": {
+    "construction": "SPN",
+    "endpoints": "fixed",
+    "input_condition": "nonzero",
+    "input_mask": "0x200000000810000000000000000000000000000000000000200000000810000000000000000000",
+    "mask_reference": "linear_calibration_03_ascon-linear-02r/open-wbo",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 2,
+    "output_mask": "0xc53d1c96ecd5fc13953bbde612d6a420000000000000000",
+    "state_bit_size": 320,
+    "variant": "ascon",
+    "weight_definition": "negative_log2_absolute_correlation"
+  },
+  "id": "solver_options_screen_ascon-linear-02r-fixed",
+  "campaign": "solver_options_screen",
+  "input_sha256": "8b1b2f6f9b67a1766576d042f66171d86d94b918a4ae18aaede422df2d1d1cae",
+  "execution": {
+    "runner": "container",
+    "kind": "staged_model",
+    "solver": "open-wbo",
+    "source_case": "ascon-linear-02r-fixed",
+    "num_threads": 1,
+    "timeout_seconds": 300,
+    "expected_status": "optimum"
+  }
+}

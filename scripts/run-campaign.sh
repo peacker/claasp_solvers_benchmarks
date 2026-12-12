@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-    echo "usage: $0 {matrix MANIFEST ...|option-screen CPU|balanced-paper HOST_SLOT|socket-option-portfolio}" >&2
+    echo "usage: $0 {matrix MANIFEST ...|balanced-paper HOST_SLOT|socket-option-portfolio}" >&2
     exit 2
 }
 
@@ -13,10 +13,6 @@ case "$mode" in
         shift
         cd "$(dirname "$0")/.."
         exec python3 -u -m scripts.claasp_bench.campaign run "$@"
-        ;;
-    option-screen)
-        [[ $# -eq 2 && "$2" =~ ^[0-9]+$ ]] || usage
-        command=(taskset -c "$2" python3 -u -m scripts.claasp_bench.option_screen .)
         ;;
     balanced-paper)
         [[ $# -eq 2 && "$2" =~ ^[13]$ ]] || usage

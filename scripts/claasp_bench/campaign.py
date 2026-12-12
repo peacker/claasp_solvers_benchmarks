@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import random
 from shlex import join
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from schemas.campaign import SERVERS, expand_campaign, read_case, stable_id
 from .linear_calibration import build_relation
 from .maxsat import write_wcnf
 from .metadata import machine_metadata
-from .option_screen import OPTIONS, cases_suffix, now, run_trial, sha256_file, solver_command
+from .option_screen import OPTIONS, cases_suffix, control, now, run_trial, sha256_file, solver_command, write_json
 from .results import append_jsonl
 
 REPO = Path(__file__).resolve().parents[2]
@@ -33,21 +34,67 @@ def revision(root):
                                     "rev-parse", "HEAD"], text=True).strip()
 
 
+def at_most(variables, threshold, count):
+    """Encode exact prefix counts up to threshold+1 using Tseitin definitions."""
+    if threshold < 0:
+        return count, [()]
+    if threshold >= len(variables):
+        return count, []
+    clauses = []
+    past = [True] + [False] * (threshold + 1)
+
+    def negate(lit):
+        return not lit if type(lit) is bool else -lit
+
+    def add(*lits):
+        if not any(lit is True for lit in lits):
+            clauses.append(tuple(lit for lit in lits if lit is not False))
+
+    for index, var in enumerate(variables, 1):
+        current = [True]
+        for k in range(1, threshold + 2):
+            if k > index:
+                current.append(False)
+                continue
+            count += 1
+            equal, keep, step = count, past[k], past[k-1]
+            # equal <=> keep OR (var AND step)
+            add(negate(keep), equal)
+            add(-var, negate(step), equal)
+            add(-equal, keep, var)
+            add(-equal, keep, step)
+            current.append(equal)
+        past = current
+    add(negate(past[threshold+1]))
+    return count, clauses
+
+
 def generate_input(case, spec, solver, destination):
-    model, relation = build_relation(case.parameters, case.analysis)
     if destination.exists():
         raise ValueError(f"output already exists: {destination}")
     with TemporaryDirectory() as tmp:
         cnf = destination if solver == "kissat" else Path(tmp) / "model.cnf"
-        with cnf.open("x") as stream:
-            print("p cnf", len(relation.variables), len(relation.assertions), file=stream)
-            for clause in relation.assertions:
-                print(*clause, 0, file=stream)
-        if solver == "open-wbo":
-            if model._probability_bits or not model._weight_names:
-                raise ValueError("MaxSAT route requires an exact integral Boolean objective")
-            positions = {name: i for i, name in enumerate(relation.variables, 1)}
-            write_wcnf(cnf, [positions[name] for name in model._weight_names], destination)
+        parameters = case.parameters
+        if parameters.get("variant") == "keccak800":
+            from claasp.primitives import Keccak
+            from claasp.representations.constraints.sat.exporters import DimacsExporter
+            from claasp.representations.constraints.sat.trails import WordXorLinearSATModel
+
+            model = WordXorLinearSATModel(Keccak(parameters["number_of_rounds"], 32),
+                                          nonzero_input="plaintext", maximum_weight=parameters["weight_limit"])
+            text = DimacsExporter().export(model.cnf_formula(), include_variable_map=False)
+            with cnf.open("x", encoding="ascii") as stream:
+                stream.write(text)
+        else:
+            count, clauses, weights = boolean_relation(case, spec)
+            with cnf.open("x") as stream:
+                print("p cnf", count, len(clauses), file=stream)
+                for clause in clauses:
+                    print(*clause, 0, file=stream)
+            if solver == "open-wbo":
+                if not weights:
+                    raise ValueError("MaxSAT route requires an exact integral Boolean objective")
+                write_wcnf(cnf, weights, destination)
     digest = sha256_file(destination)
     expected = spec.get("input_sha256")
     if isinstance(expected, dict):
@@ -55,6 +102,35 @@ def generate_input(case, spec, solver, destination):
     if expected and digest != expected:
         raise ValueError(f"{case.id}: generated solver input differs from the frozen hash")
     return digest
+
+
+def boolean_relation(case, spec):
+    parameters = case.parameters
+    if spec.get("input_encoding") == "speck-suite-cnf":
+        from claasp.primitives import Speck
+        from claasp.representations.constraints.milp.trails import WordXorDifferentialMILPModel
+        from claasp.representations.constraints.sat.trails import WordXorDifferentialSATModel
+
+        primitive = Speck(number_of_rounds=parameters["number_of_rounds"])
+        options = dict(nonzero_input="plaintext", fixed_input_differences=parameters["fixed_input_differences"])
+        formula = WordXorDifferentialSATModel(primitive, **options).cnf_formula()
+        objective = dict(WordXorDifferentialMILPModel(primitive, **options).milp_model().objective.terms)
+        if not objective or set(objective.values()) != {1}:
+            raise ValueError("SPECK suite requires a unit-weight objective")
+        weights = [i for i, name in enumerate(formula.variables, 1) if name in objective]
+        if len(weights) != len(objective):
+            raise ValueError("SPECK objective variables are missing from the CNF")
+        if "weight_limit" in parameters:
+            count, extra = at_most(weights, parameters["weight_limit"], formula.variable_count)
+            return count, (*formula.clauses, *extra), weights
+        return formula.variable_count, formula.clauses, weights
+
+    model, relation = build_relation(parameters, case.analysis)
+    weights = []
+    if not model._probability_bits and model._weight_names:
+        positions = {name: i for i, name in enumerate(relation.variables, 1)}
+        weights = [positions[name] for name in model._weight_names]
+    return len(relation.variables), relation.assertions, weights
 
 
 def add_claasp(source, expected):
@@ -76,7 +152,8 @@ def unavailable(trial, case, binary):
         return "configuration has no declarative adapter"
     variant = case.parameters.get("variant")
     supported_relation = variant in {"present-80", "simon-32-64", "des", "ascon"} or (
-        variant == "speck-32-64" and case.analysis == "differential"
+        (variant == "speck-32-64" and case.analysis == "differential")
+        or (variant == "keccak800" and case.analysis == "linear" and engine == "kissat")
     )
     if case.goal != ROUTES[engine][0] or case.analysis not in {"linear", "differential"} or not supported_relation:
         return "case relation or task has no adapter for this solver"
@@ -101,7 +178,7 @@ def verify_build(engine, binary, build):
     return digest
 
 
-def recipe(path, ref, trial, digest, binary_digest, cpu):
+def recipe(path, ref, trial, digest, binary_digest, cpu, timer_digest=None):
     case_path = trial["case_path"]
     engine = trial["solver"]["engine"]
     version = trial["claasp_revision"]
@@ -115,8 +192,11 @@ def recipe(path, ref, trial, digest, binary_digest, cpu):
     verify = join([*CLI, "run", path, "--server", trial["server"], "--trial", trial["slot_id"],
                    "--claasp-source", "claasp-source", "--bin-dir", "bin", "--cpu", str(cpu), "--output", "replay"])
     model_name = "model." + cases_suffix(engine)
+    hashes = [(binary_digest, f"bin/{engine}"), (digest, model_name)]
+    if timer_digest:
+        hashes.append((timer_digest, "bin/gnu-time"))
     checks = [join(["printf", "%s\\n", f"{checksum}  {filename}"]) + " | sha256sum -c -"
-              for checksum, filename in ((binary_digest, f"bin/{engine}"), (digest, model_name))]
+              for checksum, filename in hashes]
     return {
         "campaign_url": f"{REPO_URL}/blob/{ref}/{path}", "case_url": f"{REPO_URL}/blob/{ref}/{case_path}",
         "generator_url": f"{REPO_URL}/blob/{ref}/scripts/claasp_bench/campaign.py",
@@ -126,6 +206,39 @@ def recipe(path, ref, trial, digest, binary_digest, cpu):
                                       OPTIONS[engine][trial["solver"]["configuration"]], trial["seed"],
                                       Path("model." + cases_suffix(engine))),
     }
+
+
+def trial_blocks(selected, schedule):
+    """Order matched variants together. Budgeted campaigns cover a seed before advancing."""
+    if not schedule:
+        return [[trial] for trial in selected]
+    by_case_and_seed = {}
+    for trial in selected:
+        by_case_and_seed.setdefault((trial["case_path"], trial["seed"]), []).append(trial)
+    rng = random.Random(schedule["shuffle_seed"])
+    if "budget_seconds" in schedule:
+        by_seed = {}
+        for (_, seed), group in by_case_and_seed.items():
+            by_seed.setdefault(seed, []).append(group)
+        blocks = []
+        for groups in by_seed.values():
+            rng.shuffle(groups)
+            blocks.extend(groups)
+    else:
+        blocks = list(by_case_and_seed.values())
+        rng.shuffle(blocks)
+    for block in blocks:
+        rng.shuffle(block)
+    return blocks
+
+
+def approved_blocks(blocks, budget_seconds, started, progress):
+    for block in blocks:
+        allowance = sum(t["timeout_seconds"] + 4 for t in block) + 10
+        if budget_seconds is not None and time.monotonic() - started + allowance > budget_seconds:
+            progress["termination"] = "campaign_budget"
+            break
+        yield from block
 
 
 def run(args):
@@ -142,8 +255,10 @@ def run(args):
     selected = [t for t in trials if t["server"] == args.server and args.trial in {None, t["slot_id"]}]
     if not selected:
         raise ValueError("no trials selected for this server")
+    schedule = spec.get("schedule")
+    matched = schedule is not None and args.trial is None
     args.output = args.output.resolve()
-    args.output.mkdir(parents=True)
+    args.output.mkdir(parents=True, exist_ok=not schedule)
     binaries = args.bin_dir.resolve()
     machine = machine_metadata()
     runner, label = SERVERS[args.server]
@@ -155,12 +270,52 @@ def run(args):
         raise ValueError("requested CPU is outside the available affinity")
     os.sched_setaffinity(0, {cpu})
     os.environ.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", LC_ALL="C")
-    timer = Path("/usr/bin/time")
-    if not timer.is_file():
-        raise ValueError("GNU time is required")
+    timer = binaries / "gnu-time" if schedule else Path("/usr/bin/time")
+    if not timer.is_file() or not os.access(timer, os.X_OK):
+        raise ValueError(f"GNU time is required at {timer}")
+    timer_digest = sha256_file(timer) if schedule else None
+    if schedule and timer_digest != schedule["timer_sha256"]:
+        raise ValueError("GNU time executable hash differs from manifest")
+    if schedule:
+        os.setpriority(os.PRIO_PROCESS, 0, 19)
+
     inputs, digests = {}, {}
     loaded = False
-    for trial in selected:
+
+    def prepare(case, data, engine, binary, build):
+        nonlocal loaded
+        if not loaded:
+            add_claasp(args.claasp_source, spec["claasp_revision"])
+            loaded = True
+        key = engine, build
+        if key not in digests:
+            digests[key] = verify_build(engine, binary, build)
+        input_key = case.id, engine
+        if input_key not in inputs:
+            start = time.monotonic()
+            source = args.output / "inputs" / stable_id(input_key) / ("model." + cases_suffix(engine))
+            source.parent.mkdir(parents=True)
+            input_digest = generate_input(case, data, engine, source)
+            inputs[input_key] = source, input_digest, time.monotonic() - start
+        return digests[key], inputs[input_key]
+
+    blocks = trial_blocks(selected, schedule)
+    if matched:
+        solver = spec["solvers"][0]
+        engine = solver["engine"]
+        binary = binaries / engine
+        for path in spec["cases"]:
+            data, case = read_case(REPO, path)
+            if reason := unavailable(selected[0], case, binary):
+                raise ValueError(f"{case.id}: {reason}")
+            prepare(case, data, engine, binary, solver["build"])
+        configurations = {s["configuration"]: OPTIONS[engine][s["configuration"]] for s in spec["solvers"]}
+    progress = {"finished": False, "completed_trials": 0, "planned_trials": len(selected), "termination": "all_trials"}
+    started = time.monotonic()
+    if matched:
+        control(args.output, engine, binary, timer, configurations)
+    budget = schedule.get("budget_seconds") if matched else None
+    for trial in approved_blocks(blocks, budget, started, progress):
         data, case = read_case(REPO, trial["case_path"])
         solver = trial["solver"]
         engine = solver["engine"]
@@ -175,22 +330,8 @@ def run(args):
         if reason:
             status = "skipped"
         else:
-            if not loaded:
-                add_claasp(args.claasp_source, spec["claasp_revision"])
-                loaded = True
-            key = engine, solver["build"]
-            if key not in digests:
-                digests[key] = verify_build(engine, binary, solver["build"])
-            build_digest = digests[key]
-            input_key = case.id, engine
-            if input_key not in inputs:
-                start = time.monotonic()
-                source = args.output / "inputs" / stable_id(input_key) / ("model." + cases_suffix(engine))
-                source.parent.mkdir(parents=True)
-                input_digest = generate_input(case, data, engine, source)
-                generation_seconds = time.monotonic() - start
-                inputs[input_key] = source, input_digest, generation_seconds
-            source, input_digest, generation_seconds = inputs[input_key]
+            build_digest, (source, input_digest, generation_seconds) = prepare(
+                case, data, engine, binary, solver["build"])
             command = solver_command(engine, binary, OPTIONS[engine][solver["configuration"]], trial["seed"], source)
             measured = run_trial(engine, command, source, directory, trial["timeout_seconds"], timer)
             status = {"optimal": "optimum", "infeasible": "unsat", "feasible": "sat"}.get(
@@ -199,7 +340,7 @@ def run(args):
                 raise ValueError(f"{case.id}: result disagrees with reference status")
             if status == "optimum" and "reference_optimum" in data and measured["objective"] != data["reference_optimum"]:
                 raise ValueError(f"{case.id}: result disagrees with reference optimum")
-            reproducible = recipe(manifest_path, ref, trial, input_digest, build_digest, cpu)
+            reproducible = recipe(manifest_path, ref, trial, input_digest, build_digest, cpu, timer_digest)
         value = measured.get("objective")
         checked = measured.get("witness_verified", False)
         result = {
@@ -234,8 +375,14 @@ def run(args):
                            "input_sha256": input_digest},
             "reproduction": reproducible, "availability": reason,
         }
+        if schedule:
+            result["provenance"]["measurement_binary_sha256"] = timer_digest
         append_jsonl(args.output / "results.jsonl", [result])
+        progress["completed_trials"] += 1
         print(f"{case.id} {engine}/{solver['configuration']} seed={trial['seed']} {status}", flush=True)
+    if matched:
+        progress.update(finished=True)
+        write_json(args.output / "checkpoint.json", progress)
 
 
 def main():
@@ -261,6 +408,10 @@ def main():
     if args.command == "preview":
         for path in args.paths or sorted((REPO / "benchmarks").rglob("campaign.json")):
             spec, trials = expand_campaign(REPO, path)
+            if "schedule" in spec:
+                trials = [trial for server in spec["servers"]
+                          for block in trial_blocks([t for t in trials if t["server"] == server], spec["schedule"])
+                          for trial in block]
             print(json.dumps({"campaign": spec["id"], "trials": trials}, sort_keys=True))
     elif args.command == "generate":
         add_claasp(args.claasp_source, args.claasp_revision)

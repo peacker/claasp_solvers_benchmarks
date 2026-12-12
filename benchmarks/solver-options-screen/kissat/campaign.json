@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "kissat-option-screen",
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "cases": [
+    "benchmarks/solver-options-screen/kissat/ascon_linear_decide_threshold_r2s320w3_sat_fixed.json",
+    "benchmarks/solver-options-screen/kissat/ascon_linear_decide_threshold_r2s320w4_sat_fixed.json",
+    "benchmarks/solver-options-screen/kissat/des_linear_decide_threshold_r3b64k56w8_sat.json",
+    "benchmarks/solver-options-screen/kissat/des_linear_decide_threshold_r4b64k56w8_sat.json",
+    "benchmarks/solver-options-screen/kissat/des_linear_decide_threshold_r5b64k56w8_sat.json",
+    "benchmarks/solver-options-screen/kissat/present_linear_decide_threshold_r7b64k80w11_sat_fixed.json",
+    "benchmarks/solver-options-screen/kissat/present_linear_decide_threshold_r7b64k80w12_sat_fixed.json",
+    "benchmarks/solver-options-screen/kissat/simon_linear_decide_threshold_r10b32k64w12_sat_fixed.json",
+    "benchmarks/solver-options-screen/kissat/simon_linear_decide_threshold_r10b32k64w13_sat_fixed.json",
+    "benchmarks/solver-options-screen/kissat/speck_differential_decide_threshold_r7b32k64w17_sat.json",
+    "benchmarks/solver-options-screen/kissat/speck_differential_decide_threshold_r7b32k64w18_sat.json",
+    "benchmarks/solver-options-screen/kissat/keccak800_linear_decide_threshold_r3s800w22_sat.json"
+  ],
+  "solvers": [
+    {
+      "engine": "kissat",
+      "configuration": "default",
+      "build": "2ebfe4657ca08221125daa91cf678c7cc0b2f1f547d50ced44f238e33e5af2e2"
+    },
+    {
+      "engine": "kissat",
+      "configuration": "sat",
+      "build": "2ebfe4657ca08221125daa91cf678c7cc0b2f1f547d50ced44f238e33e5af2e2"
+    },
+    {
+      "engine": "kissat",
+      "configuration": "unsat",
+      "build": "2ebfe4657ca08221125daa91cf678c7cc0b2f1f547d50ced44f238e33e5af2e2"
+    },
+    {
+      "engine": "kissat",
+      "configuration": "no-eliminate",
+      "build": "2ebfe4657ca08221125daa91cf678c7cc0b2f1f547d50ced44f238e33e5af2e2"
+    }
+  ],
+  "servers": [
+    "private-epyc"
+  ],
+  "cores": [
+    1
+  ],
+  "timeout_seconds": 300,
+  "seeds": [
+    1,
+    33,
+    65
+  ],
+  "schedule": {
+    "shuffle_seed": 983111,
+    "timer_sha256": "efc0d1112e36ec76c14bf7508e287935cf1631d9d0d91fb532802d07aef51cea"
+  }
+}

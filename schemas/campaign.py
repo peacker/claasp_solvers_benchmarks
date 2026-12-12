@@ -57,8 +57,9 @@ def expand_campaign(repo: Path, path: Path):
     if not path.is_relative_to(repo / "benchmarks") or path.name != CAMPAIGN_FILENAME:
         raise ValueError("expected a benchmarks/**/campaign.json file")
     spec = read_object(path)
-    check_keys(spec, {"schema_version", "id", "claasp_revision", "cases", "solvers", "servers",
-                      "cores", "timeout_seconds", "seeds"}, "campaign")
+    check_keys({key: value for key, value in spec.items() if key != "schedule"},
+               {"schema_version", "id", "claasp_revision", "cases", "solvers", "servers",
+                "cores", "timeout_seconds", "seeds"}, "campaign")
     if type(spec["schema_version"]) is not int or spec["schema_version"] != 1:
         raise ValueError("unsupported campaign schema version")
     if not isinstance(spec["id"], str) or not NAME.fullmatch(spec["id"]):
@@ -96,6 +97,21 @@ def expand_campaign(repo: Path, path: Path):
             raise ValueError(f"duplicate solver configuration {key}")
         seen.add(key)
         solvers.append(solver)
+    if "schedule" in spec:
+        schedule = spec["schedule"]
+        if not isinstance(schedule, dict):
+            raise ValueError("schedule must be an object")
+        check_keys({key: value for key, value in schedule.items() if key != "budget_seconds"},
+                   {"shuffle_seed", "timer_sha256"}, "schedule")
+        positive_values([schedule["shuffle_seed"]], "shuffle_seed")
+        if not isinstance(schedule["timer_sha256"], str) or not SHA256.fullmatch(schedule["timer_sha256"]):
+            raise ValueError("expected a timer SHA-256")
+        if cores != [1] or len({solver["engine"] for solver in solvers}) != 1:
+            raise ValueError("matched scheduling requires one engine and one core")
+        if "budget_seconds" in schedule:
+            positive_values([schedule["budget_seconds"]], "budget_seconds")
+            if schedule["budget_seconds"] <= (spec["timeout_seconds"] + 4) * len(solvers) + 10:
+                raise ValueError("campaign budget must accommodate a complete matched block")
     trials = []
     for (name, source, case), solver, server, core in product(cases, solvers, spec["servers"], cores):
         settings = {"case_id": case.id, "case_sha256": stable_id(source), "solver": solver,
