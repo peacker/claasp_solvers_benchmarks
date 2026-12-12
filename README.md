@@ -65,6 +65,8 @@ reviewed result path. In the dashboard's Full Database, **Reproduce**
 shows the pinned campaign, case, and generator, the input and binary
 hashes, and the commands for that attempt. Supply the matching solver
 executable in `bin/` in the checkout before replaying the recipe.
+The GitHub run's campaign artifact includes the solver executable,
+generated inputs, and solver logs.
 
 ## Benchmark taxonomy
 
