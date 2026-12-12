@@ -1,7 +1,6 @@
 """Expand, run, and reproduce trials from a committed campaign manifest."""
 
 from dataclasses import dataclass
-import json
 import os
 from pathlib import Path
 import random
@@ -13,7 +12,7 @@ import time
 import uuid
 
 from schemas.campaign import SERVERS, expand_campaign, read_case, stable_id
-from . import archive_replay, balanced_paper
+from . import balanced_paper
 from .linear_calibration import build_relation, speck_suite_models
 from .maxsat import write_wcnf
 from .metadata import machine_metadata
