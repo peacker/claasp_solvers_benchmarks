@@ -56,6 +56,7 @@
   ],
   "schedule": {
     "shuffle_seed": 314159,
+    "shuffle_cases": false,
     "timer_sha256": "efc0d1112e36ec76c14bf7508e287935cf1631d9d0d91fb532802d07aef51cea",
     "common_weight": {
       "control_case": "benchmarks/paper-balanced-01/ascon_linear_find_optimal_r2s320_all_models_control.json",
