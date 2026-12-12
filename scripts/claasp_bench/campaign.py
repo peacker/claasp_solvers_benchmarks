@@ -13,7 +13,8 @@ import time
 import uuid
 
 from schemas.campaign import SERVERS, expand_campaign, read_case, stable_id
-from .linear_calibration import build_relation
+from . import balanced_paper
+from .linear_calibration import build_relation, speck_suite_models
 from .maxsat import write_wcnf
 from .metadata import machine_metadata
 from .option_screen import OPTIONS, cases_suffix, control, now, run_trial, sha256_file, solver_command, write_json
@@ -108,14 +109,8 @@ def generate_input(case, spec, solver, destination):
 def boolean_relation(case, spec):
     parameters = case.parameters
     if spec.get("input_encoding") == "speck-suite-cnf":
-        from claasp.primitives import Speck
-        from claasp.representations.constraints.milp.trails import WordXorDifferentialMILPModel
-        from claasp.representations.constraints.sat.trails import WordXorDifferentialSATModel
-
-        primitive = Speck(number_of_rounds=parameters["number_of_rounds"])
-        options = dict(nonzero_input="plaintext", fixed_input_differences=parameters["fixed_input_differences"])
-        formula = WordXorDifferentialSATModel(primitive, **options).cnf_formula()
-        objective = dict(WordXorDifferentialMILPModel(primitive, **options).milp_model().objective.terms)
+        formula, lp = speck_suite_models(parameters["number_of_rounds"], parameters["fixed_input_differences"])
+        objective = dict(lp.objective.terms)
         if not objective or set(objective.values()) != {1}:
             raise ValueError("SPECK suite requires a unit-weight objective")
         weights = [i for i, name in enumerate(formula.variables, 1) if name in objective]
@@ -218,6 +213,83 @@ def recipe(path, ref, trial, digest, binary_digest, cpu, timer_digest=None, work
     return replay
 
 
+def common_weight_recipe(path, ref, trial, input_digest, solver_digest, cpu, timer_digest):
+    source = Path("model")
+    engine = trial["solver"]["engine"]
+    version = trial["claasp_revision"]
+    if engine == "kissat":
+        argv = ["bin/kissat", "--seed=1", str(source / "model.cnf")]
+    else:
+        argv, _ = balanced_paper.model_command(Path("bin"), source, engine, trial["timeout_seconds"])
+        if engine == "scip":
+            argv[0] = "python3"
+    commands = [
+        join(["git", "checkout", "--detach", ref]),
+        join(["git", "clone", CLAASP_URL, "claasp-source"]),
+        join(["git", "-C", "claasp-source", "checkout", "--detach", version]),
+        join([*CLI, "generate-common", trial["case_path"], str(source), "--claasp-source", "claasp-source",
+              "--claasp-revision", version]),
+        join([*CLI, "run", path, "--server", trial["server"], "--trial", trial["slot_id"],
+              "--claasp-source", "claasp-source", "--bin-dir", "bin", "--cpu", str(cpu), "--output", "replay"]),
+    ]
+    replay = {
+        "campaign_url": f"{REPO_URL}/blob/{ref}/{path}",
+        "case_url": f"{REPO_URL}/blob/{ref}/{trial['case_path']}",
+        "generator_url": f"{REPO_URL}/blob/{ref}/scripts/claasp_bench/balanced_paper.py",
+        "claasp_revision": version, "input_sha256": input_digest,
+        "commands": commands, "solver_argv": argv,
+        "timer_sha256": timer_digest,
+    }
+    if solver_digest:
+        replay["solver_sha256"] = solver_digest
+    else:
+        replay["solver_build"] = trial["solver"]["build"]
+    return replay
+
+
+def run_common_weight(args, spec, selected, manifest_path, ref, cpu, timer_digest):
+    protocol = spec["schedule"]["common_weight"]
+    binaries = args.bin_dir.resolve()
+    add_claasp(args.claasp_source, spec["claasp_revision"])
+    builds = {solver["engine"]: balanced_paper.verify_build(binaries, solver)
+              for solver in spec["solvers"] if args.trial is None or solver == selected[0]["solver"]}
+    sources = {}
+    for path in dict.fromkeys([*(t["case_path"] for t in selected), protocol["control_case"]]):
+        data, case = read_case(REPO, path)
+        source = args.output / "inputs" / case.id
+        balanced_paper.generate_case(data, case, source)
+        sources[path] = data, source
+
+    def run_trial(path, engine, directory, seconds):
+        data, source = sources[path]
+        fields = {**data, "source_case": data["execution"]["source_case"], "hashes": data["input_sha256"],
+                  "calibration": data.get("calibration")}
+        return balanced_paper.run_trial(binaries, source, {"campaign": spec["id"],
+                                      "claasp_revision": spec["claasp_revision"]}, fields, engine, directory, seconds)
+
+    controls = [run_trial(protocol["control_case"], engine, args.output / "control" / engine,
+                          protocol["control_timeout_seconds"]) for engine in builds]
+    write_json(args.output / "control-results.json", controls)
+    if any(row["status"] != "optimum" for row in controls):
+        raise ValueError("a solver failed the common optimum control")
+    run_id = args.run_id or uuid.uuid4().hex
+    for block in trial_blocks(selected, spec["schedule"]):
+        for trial in block:
+            engine = trial["solver"]["engine"]
+            directory = args.output / "runs" / trial["slot_id"]
+            row = run_trial(trial["case_path"], engine, directory, trial["timeout_seconds"])
+            row.update(
+                trial_id=stable_id([ref, manifest_path, run_id, trial["slot_id"]]),
+                settings_id=trial["settings_id"], campaign_revision=ref, campaign_path=manifest_path,
+                campaign_run_id=run_id, trial_slot=trial["slot_id"],
+                reproduction=common_weight_recipe(manifest_path, ref, trial, row["provenance"]["input_sha256"],
+                                                  builds[engine], cpu, timer_digest),
+            )
+            row["provenance"]["measurement_binary_sha256"] = timer_digest
+            row["solver_output"] = {"solver_build": trial["solver"]["build"], "solver_sha256": builds[engine]}
+            append_jsonl(args.output / "results.jsonl", [row])
+
+
 def enumerate_worker_seeds(cpus, base_seed):
     return zip(cpus, range(base_seed, base_seed + len(cpus)), strict=True)
 
@@ -240,7 +312,8 @@ def trial_blocks(selected, schedule):
             blocks.extend(groups)
     else:
         blocks = list(by_case_and_seed.values())
-        rng.shuffle(blocks)
+        if "common_weight" not in schedule:
+            rng.shuffle(blocks)
     for block in blocks:
         rng.shuffle(block)
     return blocks
@@ -265,6 +338,9 @@ def run(args):
     case_paths = [*spec["cases"]]
     if portfolio_spec:
         case_paths.append(portfolio_spec["control_case"])
+    common_weight = schedule.get("common_weight") if schedule else None
+    if common_weight:
+        case_paths.append(common_weight["control_case"])
     tracked = ["scripts", "schemas", manifest_path, *case_paths]
     check = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "HEAD", "--", *tracked], check=False)
     if check.returncode:
@@ -302,6 +378,8 @@ def run(args):
             raise ValueError("GNU time executable hash differs from manifest")
     if schedule:
         os.setpriority(os.PRIO_PROCESS, 0, 19)
+    if common_weight:
+        return run_common_weight(args, spec, selected, manifest_path, ref, cpu, timer_digest)
 
     inputs, digests = {}, {}
     loaded = False
@@ -451,6 +529,11 @@ def main():
     generate.add_argument("--solver", choices=ROUTES, required=True)
     generate.add_argument("--claasp-source", type=Path, required=True)
     generate.add_argument("--claasp-revision", required=True)
+    common = commands.add_parser("generate-common")
+    common.add_argument("case_path")
+    common.add_argument("output", type=Path)
+    common.add_argument("--claasp-source", type=Path, required=True)
+    common.add_argument("--claasp-revision", required=True)
     args = parser.parse_args()
     if args.command == "preview":
         for path in args.paths or sorted((REPO / "benchmarks").rglob("campaign.json")):
@@ -464,6 +547,10 @@ def main():
         add_claasp(args.claasp_source, args.claasp_revision)
         data, case = read_case(REPO, args.case_path)
         print(generate_input(case, data, args.solver, args.output))
+    elif args.command == "generate-common":
+        add_claasp(args.claasp_source, args.claasp_revision)
+        data, case = read_case(REPO, args.case_path)
+        print(json.dumps(balanced_paper.generate_case(data, case, args.output), sort_keys=True))
     else:
         run(args)
 

@@ -1,32 +1,33 @@
-"""Run the first one-core common-formulation optimization panel."""
+"""Export and measure the common-formulation weight optimization routes."""
 
 import argparse
 from collections import Counter
+from dataclasses import replace
+from importlib.util import find_spec
 import json
 import math
 import os
 from pathlib import Path
-import random
 import re
 import subprocess
 import sys
 import time
 
-from .maxsat import read_answer
+from .linear_calibration import export_case, speck_suite_models, verify_lowering
+from .maxsat import read_answer, write_wcnf
 from .metadata import CONTAINER_PLATFORM, machine_metadata
 from .option_screen import now, sha256_file, verify_witness, write_json
 
-CAP = 300
 FAMILIES = {"kissat": "SAT", "open-wbo": "MAXSAT", "z3": "SMT", "chuffed": "CP",
             "cp-sat": "CP-SAT", "scip": "MILP", "roundingsat": "PB"}
 VERSIONS = {"kissat": "4.0.4", "open-wbo": "MaxSAT Evaluation 2026", "z3": "4.15.4",
             "chuffed": "0.13.2", "cp-sat": "9.14.6206", "scip": "9.2 via PySCIPOpt 5.5.0"}
 
 
-def timed(root, command, log, seconds):
+def timed(binaries, command, log, seconds):
     usage = log.with_suffix(".rss")
     timeout = ["timeout", "--kill-after=1s", f"{seconds:.6f}s"]
-    timer = [str(root / "bin/gnu-time"), "-q", "-f", "%M", "-o", str(usage)]
+    timer = [str(binaries / "gnu-time"), "-q", "-f", "%M", "-o", str(usage)]
     start = time.monotonic()
     with log.open("w") as out:
         process = subprocess.run([*timer, *timeout, *command], stdout=out, stderr=subprocess.STDOUT)
@@ -41,7 +42,7 @@ def objective(literals, weights):
 
 
 def render_threshold(source, destination, limit, weights):
-    from threshold import at_most
+    from .campaign import at_most
 
     with source.open() as original, destination.open("w") as target:
         _, _, variables, clauses = next(original).split()
@@ -53,7 +54,7 @@ def render_threshold(source, destination, limit, weights):
             print(*clause, 0, file=target)
 
 
-def sat_optimize(root, source, run, weights, seconds):
+def sat_optimize(binaries, source, run, weights, seconds):
     start = time.monotonic()
     base = source / "model.cnf"
     lb, upper, first, witness, queries, peak = 0, None, None, None, [], 0
@@ -72,8 +73,8 @@ def sat_optimize(root, source, run, weights, seconds):
         remain = seconds - (time.monotonic() - start)
         if remain <= 0:
             break
-        command = [str(root / "bin/kissat"), "--seed=1", str(query)]
-        duration, code, log, rss = timed(root, command, run / f"{tag}.log", remain)
+        command = [str(binaries / "kissat"), "--seed=1", str(query)]
+        duration, code, log, rss = timed(binaries, command, run / f"{tag}.log", remain)
         peak = max(peak, rss or 0)
         queries.append({"command": command, "threshold": limit, "exit_code": code, "wall_seconds": duration})
         if code in {124, 137}:
@@ -123,12 +124,12 @@ def scip_worker(source, seconds):
     print(json.dumps(result), flush=True)
 
 
-def model_command(root, source, engine, seconds):
+def model_command(binaries, source, engine, seconds):
     requests = {
-        "open-wbo": ("model.wcnf", [str(root / "bin/open-wbo"), "-verbosity=0", "-algorithm=5",
+        "open-wbo": ("model.wcnf", [str(binaries / "open-wbo"), "-verbosity=0", "-algorithm=5",
                                     "-rnd-seed=1", "-rnd-freq=0.01"]),
-        "roundingsat": ("model.opb", [str(root / "bin/roundingsat"), "--print-sol=1", "--verbosity=0"]),
-        "z3": ("optimize.smt2", [str(root / "bin/z3"), "-smt2"]),
+        "roundingsat": ("model.opb", [str(binaries / "roundingsat"), "--print-sol=1", "--verbosity=0"]),
+        "z3": ("optimize.smt2", [str(binaries / "z3"), "-smt2"]),
         "scip": ("model.lp", [sys.executable, "-m", "scripts.claasp_bench.balanced_paper", "--scip-worker",
                               str(max(.1, seconds - 1))]),
     }
@@ -138,7 +139,8 @@ def model_command(root, source, engine, seconds):
                  "--statistics", "--time-limit", str(int(max(.1, seconds - 1) * 1000))]
         if engine == "cp-sat":
             flags.extend(("-p", "1"))
-        requests[engine] = ("model.mzn", ["/usr/local/bin/minizinc", *flags])
+        driver = binaries / "minizinc"
+        requests[engine] = ("model.mzn", [str(driver), *flags])
     name, command = requests[engine]
     return [*command, str(source / name)], name
 
@@ -153,11 +155,11 @@ def output_affinity():
     return sorted(os.sched_getaffinity(0))
 
 
-def native_optimize(root, source, run, engine, weights, seconds):
+def native_optimize(binaries, source, run, engine, weights, seconds):
     columns = json.loads((source / "columns.json").read_text())
-    command, model_name = model_command(root, source, engine, seconds)
+    command, model_name = model_command(binaries, source, engine, seconds)
     write_json(run / "command.json", command)
-    elapsed, code, log, rss = timed(root, command, run / "solver.log", seconds)
+    elapsed, code, log, rss = timed(binaries, command, run / "solver.log", seconds)
     hard_limit = code in {124, 137}
     status, value, bound, witness, first = "timeout", None, None, None, None
     if engine == "open-wbo":
@@ -221,13 +223,12 @@ def native_optimize(root, source, run, engine, weights, seconds):
     return status, value, bound, witness, elapsed, rss, first, model_name
 
 
-def run_trial(root, plan, case, engine, directory, seconds):
+def run_trial(binaries, source, plan, case, engine, directory, seconds):
     directory.mkdir(parents=True)
     start = now()
-    source = root / "cases" / case["source_case"]
     weights = Counter(json.loads((source / "objective.json").read_text())["dimacs_ids"])
-    outcome = sat_optimize(root, source, directory, weights, seconds) if engine == "kissat" else native_optimize(
-        root, source, directory, engine, weights, seconds)
+    outcome = sat_optimize(binaries, source, directory, weights, seconds) if engine == "kissat" else native_optimize(
+        binaries, source, directory, engine, weights, seconds)
     status, value, bound, witness, elapsed, rss, first, name = outcome
     reference = case["reference_optimum"]
     if witness is not None:
@@ -243,7 +244,7 @@ def run_trial(root, plan, case, engine, directory, seconds):
                                 or abs(bound - reference) > 1e-6):
         raise ValueError(f"{engine}: optimum disagrees with the reference value {reference}")
     machine = {**machine_metadata(), "node": CONTAINER_PLATFORM}
-    version = VERSIONS.get(engine) or (root / "roundingsat-revision").read_text().strip()
+    version = VERSIONS.get(engine) or "d4edbf7908a9bb951fd181940919e0f3ac7ab1ee"
     result = {
         "schema_version": 1, "benchmark_id": case["id"], "tier": case["tier"],
         "campaign": plan["campaign"], "started_at": start, "status": status,
@@ -268,47 +269,102 @@ def run_trial(root, plan, case, engine, directory, seconds):
     return result
 
 
-def campaign(root, host, preflight_only=False):
-    if len(output_affinity()) != 1 or os.getpriority(os.PRIO_PROCESS, 0) != 19:
-        raise ValueError("requires nice 19 and one allowed CPU")
-    plan = json.loads((root / "plan.json").read_text())
-    cases = [case for case in plan["cases"] if case["host_slot"] == host]
-    control = plan["control"]
-    for case in (control, *cases):
-        for name, expected in case["hashes"].items():
-            if sha256_file(root / "cases" / case["source_case"] / name) != expected:
-                raise ValueError(f"input digest mismatch: {case['source_case']}/{name}")
-    controls = [
-        run_trial(root, plan, control, engine, root / "control" / engine, 25)
-        for engine in plan["engines"]
-    ]
-    if any(row["status"] != "optimum" for row in controls):
-        raise ValueError("a solver failed the common optimum control")
-    write_json(root / "control-results.json", controls)
-    if preflight_only:
-        return
-    write_json(root / "campaign.json", {**plan, "selected_cases": cases, "started_at": now()})
-    rows = []
-    rng = random.Random(314159)
-    for case in cases:
-        engines = list(plan["engines"])
-        rng.shuffle(engines)
-        for engine in engines:
-            directory = root / "runs" / case["source_case"] / "1" / engine
-            row = run_trial(root, plan, case, engine, directory, CAP)
-            rows.append(row)
-            write_json(root / "checkpoint.json", {"finished": False, "results": rows})
-    write_json(root / "checkpoint.json", {"finished": True, "finished_at": now(), "results": rows})
+def generate_case(data, case, dst):
+    if case.primitive == "Speck-32/64":
+        from claasp.representations.constraints.cp.lowering import BooleanMiniZincLowerer
+        from claasp.representations.constraints.milp.exporter import LPExporter
+        from claasp.representations.constraints.sat.exporters import DimacsExporter
+
+        cnf, lp = speck_suite_models(case.parameters["number_of_rounds"], {"key": 0})
+        cp = BooleanMiniZincLowerer().lower(cnf)
+        verify_lowering(cnf, lp, cp)
+        weights = dict(lp.objective.terms)
+        if not weights or set(weights.values()) != {1}:
+            raise ValueError("SPECK objective requires unit weights")
+        cp = replace(cp, solve="solve minimize sum([" +
+                     ", ".join(f"bool2int(v_{name})" for name in weights) + "]);")
+        dst.mkdir(parents=True)
+        (dst / "objective.json").write_text(json.dumps({
+            "variables": list(weights),
+            "dimacs_ids": [i for i, name in enumerate(cnf.variables, 1) if name in weights],
+        }) + "\n")
+        (dst / "model.lp").write_text(LPExporter().export(lp), encoding="ascii")
+        (dst / "model.mzn").write_text(cp.source(), encoding="ascii")
+        (dst / "model.cnf").write_text(DimacsExporter().export(cnf, include_variable_map=False), encoding="ascii")
+    else:
+        export_case(case, dst)
+        (dst / "model.smt2").unlink()
+
+    objective = json.loads((dst / "objective.json").read_text())
+    mzn = (dst / "model.mzn").read_text()
+    names = re.findall(r"(?m)^var bool: v_(\w+);$", mzn)
+    count = write_wcnf(dst / "model.cnf", objective["dimacs_ids"], dst / "model.wcnf")
+    cp_objective = re.findall(r"bool2int\(v_(\w+)\)", mzn.rsplit("solve minimize", 1)[-1])
+    if (len(names) != count or len(set(names)) != count
+            or Counter(names[i - 1] for i in objective["dimacs_ids"]) != Counter(objective["variables"])
+            or Counter(cp_objective) != Counter(objective["variables"])):
+        raise ValueError(f"{case.id}: variable mapping or objective differs across encodings")
+    write_json(dst / "columns.json", names)
+    weights = Counter(objective["dimacs_ids"])
+    with (dst / "model.cnf").open() as cnf, (dst / "model.opb").open("w") as opb, (dst / "optimize.smt2").open("w") as smt:
+        _, _, n, clauses = next(cnf).split()
+        print(f"* #variable= {n} #constraint= {clauses}", file=opb)
+        print("min:", *(f"+{v} x{k}" for k, v in weights.items()), ";", file=opb)
+        print("(set-option :produce-models true)", file=smt)
+        for i in range(1, count + 1):
+            print(f"(declare-fun x{i} () Bool)", file=smt)
+        for line in cnf:
+            if line.startswith("c") or not line.strip():
+                continue
+            row = list(map(int, line.split()))
+            if row[-1] != 0:
+                raise ValueError(f"{case.id}: noncanonical DIMACS")
+            coeffs = Counter()
+            for lit in row[:-1]:
+                coeffs[abs(lit)] += 1 if lit > 0 else -1
+            print(*(f"{v:+d} x{k}" for k, v in coeffs.items() if v),
+                  f">= {1 - sum(lit < 0 for lit in row[:-1])} ;", file=opb)
+            clause = " ".join(f"x{lit}" if lit > 0 else f"(not x{-lit})" for lit in row[:-1])
+            print(f"(assert (or {clause}))", file=smt)
+        terms = " ".join(f"(ite x{i} {weight} 0)" for i, weight in weights.items())
+        print(f"(minimize (+ {terms}))\n(check-sat)", file=smt)
+        print("(get-value (" + " ".join(f"x{i}" for i in range(1, count + 1)) + "))", file=smt)
+    digests = {p.name: sha256_file(p) for p in dst.iterdir()}
+    if digests != data["input_sha256"]:
+        mismatch = sorted(name for name in digests.keys() | data["input_sha256"].keys()
+                          if digests.get(name) != data["input_sha256"].get(name))
+        raise ValueError(f"{case.id}: frozen input digests differ for {', '.join(mismatch)}")
+    return digests
+
+
+def verify_build(binaries, solver):
+    engine, build = solver["engine"], solver["build"]
+    if engine == "scip":
+        package = find_spec("pyscipopt")
+        extensions = list(Path(package.origin).parent.glob("scip*.so")) if package and package.origin else []
+        if len(extensions) != 1 or sha256_file(extensions[0]) != build:
+            raise ValueError("PySCIPOpt extension hash differs from manifest")
+        return build
+    if engine in {"chuffed", "cp-sat"}:
+        driver = binaries / "minizinc"
+        version = subprocess.check_output([str(driver), "--version"], text=True, timeout=5)
+        if not re.search(r"\bversion 2\.9\.4\b", version):
+            raise ValueError("common-weight routes require MiniZinc 2.9.4")
+        candidates = json.loads(subprocess.check_output([str(driver), "--solvers-json"], text=True, timeout=5))
+        name, expected = build.split("@", 1)
+        if not any(row.get("version") == expected and
+                   (row.get("id", "").endswith("." + name) or name in row.get("tags", ()))
+                   for row in candidates):
+            raise ValueError(f"MiniZinc solver registry lacks {build}")
+        return None
+    if sha256_file(binaries / engine) != build:
+        raise ValueError(f"{engine}: executable hash differs from manifest")
+    return build
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path)
-    parser.add_argument("--host-slot", type=int, choices=(1, 3))
-    parser.add_argument("--preflight-only", action="store_true")
-    parser.add_argument("--scip-worker", type=float)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--scip-worker", required=True, type=float)
     args = parser.parse_args()
-    if args.scip_worker:
-        scip_worker(args.root, args.scip_worker)
-    else:
-        campaign(args.root.resolve(), args.host_slot, args.preflight_only)
+    scip_worker(args.source, args.scip_worker)

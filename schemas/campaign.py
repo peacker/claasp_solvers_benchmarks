@@ -88,10 +88,13 @@ def expand_campaign(repo: Path, path: Path):
         check_keys(solver, {"engine", "configuration", "build"}, "solver")
         if any(not isinstance(solver[k], str) or not NAME.fullmatch(solver[k]) for k in ("engine", "configuration")):
             raise ValueError("invalid solver engine or configuration name")
-        if not isinstance(solver["build"], str) or not (
-            SHA1.fullmatch(solver["build"]) or SHA256.fullmatch(solver["build"])
-        ):
-            raise ValueError("expected a solver source revision or executable SHA-256")
+        build = solver["build"]
+        common = isinstance(spec.get("schedule"), dict) and "common_weight" in spec["schedule"]
+        minizinc_id = common and solver["engine"] in {"chuffed", "cp-sat"} and isinstance(build, str) and (
+            re.fullmatch(re.escape(solver["engine"]) + r"@[0-9]+(?:\.[0-9]+)+", build) is not None
+        )
+        if not isinstance(build, str) or not (SHA1.fullmatch(build) or SHA256.fullmatch(build) or minizinc_id):
+            raise ValueError("expected a solver revision, executable SHA-256, or common-weight MiniZinc solver ID")
         key = solver["engine"], solver["configuration"]
         if key in seen:
             raise ValueError(f"duplicate solver configuration {key}")
@@ -102,7 +105,7 @@ def expand_campaign(repo: Path, path: Path):
         if not isinstance(schedule, dict):
             raise ValueError("schedule must be an object")
         positive_values([schedule.get("shuffle_seed")], "shuffle_seed")
-        if len({solver["engine"] for solver in solvers}) != 1:
+        if "common_weight" not in schedule and len({solver["engine"] for solver in solvers}) != 1:
             raise ValueError("matched scheduling requires one engine")
         if "portfolio" in schedule:
             check_keys(schedule, {"shuffle_seed", "portfolio"}, "portfolio schedule")
@@ -128,6 +131,20 @@ def expand_campaign(repo: Path, path: Path):
                 solvers[0]["engine"] != "open-wbo" or status != "optimal" or type(value) is not int or value < 0
             ):
                 raise ValueError("portfolio control answer is incompatible with its solver")
+        elif "common_weight" in schedule:
+            check_keys(schedule, {"shuffle_seed", "timer_sha256", "common_weight"}, "common-weight schedule")
+            if cores != [1] or spec["servers"] != ["private-epyc"] or seeds != [1]:
+                raise ValueError("common-weight campaigns require one core, seed 1, and the private EPYC profile")
+            if not isinstance(schedule["timer_sha256"], str) or not SHA256.fullmatch(schedule["timer_sha256"]):
+                raise ValueError("expected a timer SHA-256")
+            protocol = schedule["common_weight"]
+            check_keys(protocol, {"control_case", "control_timeout_seconds"}, "common-weight protocol")
+            _, control = read_case(repo, protocol["control_case"])
+            if control.goal != "minimize_trail_weight":
+                raise ValueError("common-weight control must minimize trail weight")
+            positive_values([protocol["control_timeout_seconds"]], "control_timeout_seconds")
+            if any(s["configuration"] != "default" for s in solvers):
+                raise ValueError("common-weight campaigns support the default configuration")
         else:
             check_keys({key: value for key, value in schedule.items() if key != "budget_seconds"},
                        {"shuffle_seed", "timer_sha256"}, "schedule")
@@ -147,6 +164,8 @@ def expand_campaign(repo: Path, path: Path):
         portfolio = spec.get("schedule", {}).get("portfolio")
         if portfolio:
             settings["portfolio"] = portfolio
+        if common:
+            settings["common_weight"] = spec["schedule"]["common_weight"]
         config_id = stable_id(settings)
         for attempt, seed in enumerate(seeds, 1):
             trials.append({**settings, "case_path": name, "settings_id": config_id,

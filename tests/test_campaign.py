@@ -99,3 +99,14 @@ class CampaignTests(unittest.TestCase):
             rejected = deepcopy(rows)
             rejected[0][key] = value
             self.assertFalse(qualification_report(rejected, cpus, 63, 20)["passed"])
+
+    def test_common_weight_plan_preserves_case_order_and_randomized_engines(self):
+        path = Path("benchmarks/paper-balanced-01/slot-1/campaign.json")
+        spec, trials = expand_campaign(REPO, path)
+        blocks = trial_blocks(trials, spec["schedule"])
+        self.assertEqual(len(blocks), 3)
+        self.assertEqual([b[0]["case_path"] for b in blocks], spec["cases"])
+        self.assertEqual([t["solver"]["engine"] for t in blocks[0]],
+                         ["cp-sat", "roundingsat", "chuffed", "kissat", "scip", "z3", "open-wbo"])
+        self.assertTrue(all(len(b) == 7 and all(t["cores"] == 1 and t["seed"] == 1 for t in b)
+                            for b in blocks))

@@ -1,0 +1,43 @@
+{
+  "primitive": "Ascon",
+  "primitive_family": "permutation",
+  "goal": "minimize_trail_weight",
+  "analysis": "linear",
+  "parameters": {
+    "construction": "SPN",
+    "endpoints": "fixed",
+    "input_condition": "nonzero",
+    "input_mask": "0x200000000810000000000000000000000000000000000000200000000810000000000000000000",
+    "mask_reference": "linear_calibration_03_ascon-linear-02r/open-wbo",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 2,
+    "output_mask": "0xc53d1c96ecd5fc13953bbde612d6a420000000000000000",
+    "state_bit_size": 320,
+    "variant": "ascon",
+    "weight_definition": "negative_log2_absolute_correlation"
+  },
+  "tier": "extended",
+  "reference_optimum": 4,
+  "id": "paper_balanced_01_ascon-linear-02r-fixed",
+  "campaign": "paper_balanced_01",
+  "input_sha256": {
+    "columns.json": "bba870827f6c5cb9ab046f03d841d5c4b14ecaa077137d87340aad0e2b45460d",
+    "model.cnf": "0c3a7e0295cc1ce0c5aa2d90a4ec7ecbd81e0057fe0168d7cceeb7ee54a23049",
+    "model.lp": "1c0f83b7496262272dd6ccefd2c3e48fdc4184fea3c7d486f7f32a98cf6acc04",
+    "model.mzn": "e73ccf8efb57086575635d9e7f42aa556e87e1f49032f9656829029e79886743",
+    "model.opb": "9a7fbb2ea5dd84a0521361d4f732e0088ad66f24e723df19cf3b23596d07e0c2",
+    "model.wcnf": "8b1b2f6f9b67a1766576d042f66171d86d94b918a4ae18aaede422df2d1d1cae",
+    "objective.json": "d6b8f1a41e7623760abf6113afed878c7d1cd6b0d27cb8bd75a9e9651fcfb4a3",
+    "optimize.smt2": "a440394f956d9eb9873fc287647ff7115437e9b5981c11938386c009dc7de218"
+  },
+  "execution": {
+    "runner": "container",
+    "solver": "explicit",
+    "kind": "staged_model",
+    "source_case": "ascon-linear-02r-fixed",
+    "num_threads": 1,
+    "timeout_seconds": 25
+  }
+}
