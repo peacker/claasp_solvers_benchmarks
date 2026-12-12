@@ -234,7 +234,11 @@ python -m scripts.claasp_bench site results --output _site
 
 ## CLAASP v5 on bare metal
 
-[CLAASP_REVISION](CLAASP_REVISION) pins the CLAASP 5.0.0rc1 source used to export the staged models for the bare-metal runner. The native runner checks the revision recorded in the staging plan and verifies model file checksums before solving. The older Docker worker calls legacy CLAASP APIs. Its smoke and extended manifests remain available for legacy runs.
+[CLAASP_REVISION](CLAASP_REVISION) records the default CLAASP source for
+new exports. Campaign manifests and archived records keep their own
+revisions. The native runner checks the revision in the staging plan and
+verifies model file checksums before solving. The older Docker worker uses
+the legacy CLAASP APIs for its smoke and extended manifests.
 
 On the bare-metal server, use a sibling checkout of this harness and the prepared `suite-v1` directory. Add the staging tools and Python packages to `PYTHONPATH`. RC2 uses `python-sat==1.8.dev24` with Glucose 3.
 
