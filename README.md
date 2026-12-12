@@ -232,7 +232,7 @@ python3 -m scripts.claasp_bench.bare_metal benchmarks/pilot \
   --root ../suite-v1 --output ../suite-v1/runs/pilot-v5
 ```
 
-To keep the full campaign running after disconnecting, start `scripts/run-bare-metal-campaign.sh STAGED_ROOT OUTPUT_ROOT` in a detached terminal on the server. It saves separate pilot and follow-up result sets.
+The pilot and follow-up published separate result sets. The [historical launch scripts](https://github.com/peacker/claasp_solvers_benchmarks/tree/5024f66225c786c2337b02dbb2e6ffdf8df0d409/scripts) are available at the revision before their removal.
 
 The pilot uses 10 cases, one physical core, and 300 seconds per solver. Completed runs are resumable from per-trial records. For the follow-up, `python3 -m scripts.claasp_bench.bare_metal_followup` selects one conclusive case per task, analysis, and decision outcome, favoring cases completed by multiple solver families in 5–120 seconds. These are calibration follow-ups and should be reported separately from independent evaluation cases. The follow-up can request 1, 8, and 32 cores with three trials per configuration. Gurobi is capped at eight threads on this server, and the RC2 configuration uses one core.
 
@@ -283,10 +283,9 @@ The exporter checks the clause-to-LP and clause-to-MiniZinc translations,
 writes hashes for the staged models, and can smoke-check the CNF witnesses.
 On the server, the staging directory contains the pinned CLAASP source under
 `src/` and links to the existing suite's `solvers/` and `run-plan.json`.
-Use `scripts/run-bare-metal-linear-calibration.sh STAGED_ROOT SUITE_ROOT MIPLIB_PROGRESS_JSON`
-to check the MIPLIB completion gate, dry-run the manifests, and start
-calibration. Any returned witness is checked against the exported model
-and replayed against CLAASP's component semantics outside the solver timer.
+The original calibration started after MIPLIB completed. The runner checks
+returned witnesses against the exported model and replays them against
+CLAASP's component semantics outside the solver timer.
 
 ## First trail comparison
 
@@ -310,10 +309,8 @@ serial trials allocate at most 22 hours and 30 minutes of solver time, plus
 setup and verification.
 
 Use the trail exporter above with `benchmarks/trail-comparison-01` to stage
-the exact models. The first comparison uses the same staging layout and
-launches with `scripts/run-bare-metal-trail-comparison.sh STAGED_ROOT SUITE_ROOT`.
-The launcher stages the existing SCIP and portfolio adapters with 4-core
-support alongside the original suite.
+the exact models. The original campaign used the calibration staging layout
+and added four-core support to the SCIP and portfolio adapters.
 
 ## Solver configurations and the Gurobi strategy sweep
 
@@ -343,11 +340,9 @@ original core budget, cap, and seed. Exact duplicate inputs with identical
 budgets and seeds are run once and linked back to all original trials.
 Archived Docker records without retained LPs need a separate replay.
 
-Launch with `scripts/run-bare-metal-gurobi-sweep.sh BENCHMARK_ROOT CURRENT_BATCH OUTPUT`.
-The launcher waits on the current campaign lock and checks its final
-trial count before starting. The sweep writes a progress JSONL and a
-Markdown report with matched completion rates and normalized PAR2 scores
-by task, analysis, and primitive.
+The original sweep waited for the first trail comparison to finish. It
+recorded progress in JSONL and reported matched completion rates and
+normalized PAR2 scores by task, analysis, and primitive.
 
 ## Container validation and strategy studies
 
@@ -420,10 +415,8 @@ MaxSAT solvers, RC2, and Innovium on the same physical CPU with a 300-second
 cap. The comparison uses a different socket from the multicore follow-up
 and leaves Gurobi's single-use license available to that campaign.
 
-With all models staged and a native smoke launcher that supports
-`cpu_start`, run `scripts/run-maxsat-overnight.sh STAGED_ROOT OUTPUT_ROOT CPU`
-in a detached terminal on the server. It completes a first pass before attempting
-repeats and reserves a full 300-second budget before each new trial. The
+The overnight campaign completed a first pass before attempting repeats
+and reserved a full 300-second budget before starting each trial. The
 dashboard's **Source Case** filter finds results for the same staged model
 across the original pilot, follow-up, and one-core MaxSAT comparison.
 
