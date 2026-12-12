@@ -45,9 +45,10 @@ runs the trials, and saves results as they arrive. Preparation checks
 follow the solver and execution settings. Single-process runs use the
 same known-answer check for each selected solver configuration. Solver
 adapters supply the control inputs and verify the solver output.
-Socket qualification runs separately and checks both the control answer
-and timing interference. Archived replays use the preparation checks
-supported by the recorded environment.
+During execution preparation, portfolios use a cross-socket timing
+check. It compares solo and concurrent runs of a control case and
+verifies the answer before measured trials begin. Archived replays use
+the preparation checks supported by the recorded environment.
 
 CI attaches the expanded trial list to its validation artifacts.
 On merge, the campaign workflow runs the GitHub-hosted Linux profile,

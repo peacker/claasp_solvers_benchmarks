@@ -15,7 +15,7 @@ from scripts.claasp_bench import option_screen
 from scripts.claasp_bench.archive_replay import load_archive
 from scripts.run_campaign import approved_blocks, recipe, trial_blocks
 from scripts.claasp_bench.loader import load_benchmarks
-from scripts.claasp_bench.socket_option_portfolio import qualification_report
+from scripts.claasp_bench.socket_option_portfolio import cross_socket_timing_report
 
 REPO = Path(__file__).resolve().parents[1]
 EXAMPLE = Path("benchmarks/campaign-example/campaign.json")
@@ -110,16 +110,16 @@ class CampaignTests(unittest.TestCase):
             self.assertTrue(all(f"{flag}{worker['seed']}" in worker["argv"] for worker in workers))
             self.assertNotIn("--cpu", replay["commands"][-1])
 
-    def test_socket_qualification_rejects_overlap_and_timing_failures(self):
+    def test_cross_socket_timing_check_rejects_overlap_and_timing_failures(self):
         evidence = REPO / "results/evidence/solver-options-32-core/open-wbo.json"
         saved = json.loads(evidence.read_text())
         rows = saved["rows"]
         cpus = saved["socket1"]
-        self.assertTrue(qualification_report(rows, cpus, 63, 20)["passed"])
+        self.assertTrue(cross_socket_timing_report(rows, cpus, 63, 20)["passed"])
         for key, value in [("overlap", .79), ("ratio", 1.11), ("companion_ratio", .89), ("valid", False)]:
             rejected = deepcopy(rows)
             rejected[0][key] = value
-            self.assertFalse(qualification_report(rejected, cpus, 63, 20)["passed"])
+            self.assertFalse(cross_socket_timing_report(rejected, cpus, 63, 20)["passed"])
 
     def test_common_weight_plan_preserves_case_order_and_randomized_engines(self):
         path = Path("benchmarks/paper-balanced-01/slot-1/campaign.json")

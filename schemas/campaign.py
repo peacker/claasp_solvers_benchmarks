@@ -124,18 +124,18 @@ def expand_campaign(repo: Path, path: Path):
         if "portfolio" in schedule:
             check_keys(schedule, {"shuffle_seed", "portfolio"}, "portfolio schedule")
             if cores != [32] or spec["servers"] != ["private-epyc"]:
-                raise ValueError("socket-qualified portfolios require 32 cores on the private EPYC platform")
+                raise ValueError("the cross-socket timing check requires a 32-core portfolio on the private EPYC platform")
             if "default" not in {solver["configuration"] for solver in solvers}:
-                raise ValueError("portfolio qualification requires a default configuration")
+                raise ValueError("the cross-socket timing check requires a default configuration")
             portfolio = schedule["portfolio"]
             check_keys(portfolio, {"control_case", "expected_status", "objective", "seeds",
                                    "timeout_seconds", "background_cpu"}, "portfolio")
             control_data, _ = read_case(repo, portfolio["control_case"])
             if not isinstance(control_data.get("input_sha256"), str) or not SHA256.fullmatch(control_data["input_sha256"]):
-                raise ValueError("portfolio qualification requires a frozen control input")
+                raise ValueError("the cross-socket timing check requires a frozen control input")
             control_seeds = positive_values(portfolio["seeds"], "portfolio.seeds")
             if len(control_seeds) != 3:
-                raise ValueError("portfolio qualification requires three matched control seeds")
+                raise ValueError("the cross-socket timing check requires three matched control seeds")
             positive_values([portfolio["timeout_seconds"]], "portfolio.timeout_seconds")
             if type(portfolio["background_cpu"]) is not int or portfolio["background_cpu"] < 0:
                 raise ValueError("portfolio.background_cpu requires a nonnegative CPU index")
