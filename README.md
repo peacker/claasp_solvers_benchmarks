@@ -24,6 +24,48 @@ Each benchmark encodes a cryptanalytic challenge (XOR differential/linear trail 
 Run repository CLI commands from the repository root with
 `python -m scripts.claasp_bench`. Use `_build/` for local output.
 
+## Submit a campaign
+
+Use [the example campaign](benchmarks/campaign-example/campaign.json)
+as a template. Add a `campaign.json` under `benchmarks/`, reference the
+case manifests, and pin the CLAASP revision and solver builds. Each
+case, solver configuration, server profile, core budget, and seed
+expands into one trial. List each desired seed once. To request more
+attempts, submit a new campaign with the same settings and additional
+seeds. Trial IDs distinguish runs, while the settings ID groups
+requested configurations across campaigns.
+
+```sh
+python3 -m scripts.claasp_bench.campaign preview benchmarks/campaign-example/campaign.json
+```
+
+CI attaches the expanded trial list to its validation artifacts.
+On merge, the campaign workflow runs the GitHub-hosted Linux profile,
+stores one reviewed-format JSONL record per attempt under
+`results/verified/campaigns/`, and rebuilds the dashboard. Hosts are
+identified by their actual architecture in the result. The GitHub job
+provisions Kissat at the pinned build used by the example. The native
+adapters currently cover one-core Kissat threshold decisions and
+one-core Open-WBO minimum-weight optimization. If a requested route
+or executable is unavailable, the row states the reason and has no
+timing. An exact binary hash is required for Open-WBO.
+
+To run the private EPYC profile with an existing pinned CLAASP checkout
+and solvers, run the same launcher on that host:
+
+```sh
+scripts/run-campaign.sh matrix benchmarks/campaign-example/campaign.json \
+  --server private-epyc --claasp-source /path/to/claasp --bin-dir /path/to/bin \
+  --output _build/private-campaign
+```
+
+Use a fresh output directory. The private runner records each attempt
+locally as it completes. Its JSONL can be submitted through the
+reviewed result path. In the dashboard's Full Database, **Reproduce**
+shows the pinned campaign, case, and generator, the input and binary
+hashes, and the commands for that attempt. Supply the matching solver
+executable in `bin/` in the checkout before replaying the recipe.
+
 ## Benchmark taxonomy
 
 Each manifest identifies a task (`goal`), cryptanalytic property (`analysis`), primitive, and instance conditions (`parameters`). For the bare-metal pilot, the manifest specifies the round construction, nonlinear operations, free endpoints, nonzero input condition, key-difference assumption, and any weight limit. An SPN or Feistel construction can be filtered independently of its nonlinear operation and of the primitive family.

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "ascon-kissat-campaign-example",
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "cases": [
+    "benchmarks/solver-options-confirmation/ascon_linear_decide_threshold_r2s320w3_sat_s1.json",
+    "benchmarks/solver-options-confirmation/ascon_linear_decide_threshold_r2s320w4_sat_s1.json"
+  ],
+  "solvers": [
+    {"engine": "kissat", "configuration": "default", "build": "8af8e56f174b778aef3aa45af9f739b2a5f492c2"},
+    {"engine": "kissat", "configuration": "sat", "build": "8af8e56f174b778aef3aa45af9f739b2a5f492c2"}
+  ],
+  "servers": ["github-hosted-linux", "private-epyc"],
+  "cores": [1],
+  "timeout_seconds": 30,
+  "seeds": [1, 33]
+}

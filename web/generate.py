@@ -132,13 +132,22 @@ HTML = """<!doctype html>
     </section>
   </main>
   <textarea id="cell-tooltip" readonly aria-hidden="true"></textarea>
+  <dialog id="reproduce-dialog" aria-labelledby="reproduce-title">
+    <h2 id="reproduce-title">Reproduce this trial</h2>
+    <p id="reproduce-links"></p>
+    <pre id="reproduce-recipe"></pre>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
   <script src="performance.js?v=__ASSET_VERSION__"></script>
   <script src="app.js?v=__ASSET_VERSION__"></script>
 </body>
 </html>
 """
 
-CSS = """body {
+CSS = """#reproduce-dialog { max-width: min(90vw, 72rem); }
+#reproduce-recipe { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: #17202a;
@@ -597,6 +606,7 @@ const runColumns = [
   ["benchmark", "Benchmark", record => record.benchmark_name || record.benchmark_id],
   ["benchmark_id", "Benchmark ID", record => record.benchmark_id],
   ["trial", "Trial", record => record.execution.repeat],
+  ["reproduce", "Reproduce", record => record.reproduction?.commands?.join("\\n") || null],
   ["case", "Case", caseLabel],
   ["primitive", "Primitive", record => record.primitive],
   ["cipher_parameters", "Cipher Parameters", record => cipherParameters(record)],
@@ -645,12 +655,13 @@ const runColumns = [
   ["claasp_output", "CLAASP Output", record => fmtValue(record.claasp_output || {})],
   ["solver_output", "Solver Output", record => fmtValue(record.solver_output || {})],
   ["error", "Error", record => record.error],
+  ["availability", "Availability", record => record.availability],
   ["artifacts", "Artifacts", record => fmtValue(record.artifacts || {})],
 ];
 let allResults = [];
 let taxonomy = {};
 const presets = {
-  Default: ["date", "case", "goal", "solver", "status", "cores", "wall", "objective"],
+  Default: ["date", "case", "goal", "solver", "status", "cores", "wall", "objective", "reproduce"],
   Timing: ["case", "solver", "status", "cores", "wall", "solve", "proof", "objective", "bound", "process_rss", "portfolio_rss"],
   Provenance: ["date", "tier", "campaign", "benchmark", "architecture", "version", "revision"],
 };
@@ -1217,15 +1228,47 @@ function render() {
   renderBenchmarkSummary(records);
   renderRunHeader();
   const active = runColumns.filter(([id]) => visibleColumns.has(id));
-  document.getElementById("rows").innerHTML = sortedRunData(records).map(record => `
+  const ordered = sortedRunData(records);
+  const rows = document.getElementById("rows");
+  rows.innerHTML = ordered.map((record, index) => `
     <tr>
-      ${active.map(([, , getter]) => {
+      ${active.map(([id, , getter]) => {
+        if (id === "reproduce" && record.reproduction?.commands) {
+          return `<td><button type="button" data-reproduce="${index}">Reproduce</button></td>`;
+        }
         const value = fmtValue(getter(record));
         return `<td data-full="${escapeHtml(value)}">${escapeHtml(value)}</td>`;
       }).join("")}
     </tr>
   `).join("");
+  rows.onclick = event => {
+    const button = event.target.closest("button[data-reproduce]");
+    if (button) showReproduction(ordered[Number(button.dataset.reproduce)].reproduction);
+  };
   bindCellTooltips();
+}
+
+function showReproduction(recipe) {
+  const links = document.getElementById("reproduce-links");
+  links.replaceChildren();
+  for (const [name, url] of [["Campaign", recipe.campaign_url], ["Case", recipe.case_url],
+                             ["Generator", recipe.generator_url]]) {
+    if (typeof url !== "string" || !url.startsWith("https://github.com/peacker/claasp_solvers_benchmarks/blob/")) continue;
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = name;
+    links.append(link, " ");
+  }
+  document.getElementById("reproduce-recipe").textContent = [
+    ...recipe.commands,
+    "",
+    "Solver arguments",
+    JSON.stringify(recipe.solver_argv),
+    "",
+    "Input SHA-256: " + recipe.input_sha256,
+    "Solver SHA-256: " + recipe.solver_sha256,
+  ].join("\\n");
+  document.getElementById("reproduce-dialog").showModal();
 }
 
 function exportCsv(tableName) {

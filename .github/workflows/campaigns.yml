@@ -1,0 +1,137 @@
+name: Run merged benchmark campaigns
+
+on:
+  push:
+    branches: [main]
+    paths: ['benchmarks/**/campaign.json']
+  workflow_dispatch:
+    inputs:
+      campaign:
+        description: Repository-relative path of a committed campaign.json
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Expand campaigns and provision the supported solver
+        id: prepare
+        shell: bash
+        env:
+          CAMPAIGN: ${{ inputs.campaign }}
+          BEFORE: ${{ github.event.before }}
+          KISSAT_REVISION: 8af8e56f174b778aef3aa45af9f739b2a5f492c2
+        run: |
+          mkdir -p _build/campaign-bin _build/campaign-inputs
+          if [[ -n "$CAMPAIGN" ]]; then
+            printf '%s\0' "$CAMPAIGN" > _build/campaign-paths
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git diff --name-only -z --diff-filter=AMR "$BEFORE" "$GITHUB_SHA" -- ':(glob)benchmarks/**/campaign.json' > _build/campaign-paths
+          else
+            git ls-files -z -- ':(glob)benchmarks/**/campaign.json' > _build/campaign-paths
+          fi
+          if [[ ! -s _build/campaign-paths ]]; then exit 0; fi
+          while IFS= read -r -d '' manifest; do
+            python3 -m scripts.claasp_bench.campaign preview "$manifest" > /dev/null
+          done < _build/campaign-paths
+          git init -q _build/kissat
+          git -C _build/kissat fetch --depth 1 https://github.com/arminbiere/kissat.git "$KISSAT_REVISION"
+          git -C _build/kissat checkout --detach FETCH_HEAD
+          (cd _build/kissat && ./configure && make -j2)
+          cp _build/kissat/build/kissat _build/campaign-bin/
+          echo 'campaigns=true' >> "$GITHUB_OUTPUT"
+      - name: Run selected GitHub-hosted trials
+        id: trials
+        if: steps.prepare.outputs.campaigns == 'true'
+        shell: bash
+        run: |
+          mkdir -p _build/campaign-artifacts
+          while IFS= read -r -d '' manifest; do
+            read -r id revision hosted < <(python3 - "$manifest" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1]) as stream:
+              c = json.load(stream)
+          print(c["id"], c["claasp_revision"], int("github-hosted-linux" in c["servers"]))
+          PY
+            )
+            if [[ "$hosted" != 1 ]]; then continue; fi
+            claasp="_build/campaign-inputs/$revision"
+            if [[ ! -d "$claasp" ]]; then
+              git init -q "$claasp"
+              git -C "$claasp" fetch --depth 1 https://github.com/Crypto-TII/claasp.git "$revision"
+              git -C "$claasp" checkout --detach FETCH_HEAD
+            fi
+            output="_build/campaign-runs/$id"
+            scripts/run-campaign.sh matrix "$manifest" --server github-hosted-linux \
+              --claasp-source "$claasp" --bin-dir _build/campaign-bin --output "$output" \
+              --run-id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            cp "$output/results.jsonl" "_build/campaign-artifacts/$id-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.jsonl"
+            echo 'results=true' >> "$GITHUB_OUTPUT"
+          done < _build/campaign-paths
+      - uses: actions/upload-artifact@v4
+        if: steps.trials.outputs.results == 'true'
+        with:
+          name: campaign-results
+          path: _build/campaign-artifacts/*.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.prepare.outputs.campaigns == 'true'
+        with:
+          name: campaign-logs
+          path: _build/campaign-runs/
+          if-no-files-found: ignore
+    outputs:
+      results: ${{ steps.trials.outputs.results }}
+
+  publish:
+    needs: benchmark
+    if: needs.benchmark.outputs.results == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: campaign-results
+          path: _build/incoming-campaigns
+      - name: Store verified attempt records
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p results/verified/campaigns
+          for bundle in _build/incoming-campaigns/*.jsonl; do
+            target="results/verified/campaigns/${bundle##*/}"
+            if [[ -e "$target" ]]; then
+              cmp "$bundle" "$target"
+            else
+              cp "$bundle" "$target"
+            fi
+          done
+          git add results/verified/campaigns
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+              commit -m "Record benchmark campaign results from run $GITHUB_RUN_ID"
+            for attempt in 1 2 3; do
+              git pull --rebase origin main
+              if git push origin HEAD:main; then break; fi
+              if [[ "$attempt" = 3 ]]; then exit 1; fi
+            done
+          fi
+          gh workflow run claasp-benchmarks.yml --ref main
