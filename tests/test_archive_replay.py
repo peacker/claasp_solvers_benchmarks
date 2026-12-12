@@ -69,11 +69,11 @@ class ArchiveReplayTests(unittest.TestCase):
                         patch.object(archive_replay, "case_definition", return_value=definition), \
                         patch.object(archive_replay, "prepare_native", return_value=(Path(temp), Path(temp))), \
                         patch.object(archive_replay, "sha256_file", return_value="digest"), \
-                        patch.object(archive_replay, "replay_legacy", return_value=measurement) as legacy, \
-                        patch.object(archive_replay, "replay_native", return_value=measurement) as native:
+                        patch.object(archive_replay, "prepare_legacy_replay", return_value=lambda: measurement) as legacy, \
+                        patch.object(archive_replay, "prepare_native_replay", return_value=lambda: measurement) as native:
                     run_campaign.run(args)
                 loop.assert_called_once()
-                self.assertEqual(loop.call_args.args[2], [selected])
+                self.assertEqual(loop.call_args.args[1].trials, [selected])
                 if protocol == "claasp-v32":
                     self.assertEqual(legacy.call_args.args[2], selected)
                     native.assert_not_called()
@@ -89,7 +89,7 @@ class ArchiveReplayTests(unittest.TestCase):
     def test_rejects_mutable_legacy_docker_tag_before_starting_container(self):
         args = SimpleNamespace(legacy_image="tiicrc/claasp-base:latest")
         with self.assertRaisesRegex(ValueError, "immutable --legacy-image"):
-            archive_replay.replay_legacy(ROOT, args, {}, {}, None)
+            archive_replay.prepare_legacy_replay(ROOT, args, {}, {}, None)
 
     def test_legacy_worker_filters_to_one_verified_solver(self):
         path = ROOT / "benchmarks/smoke/aes_differential_find_one_r1b128k128_all_models.json"

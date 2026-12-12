@@ -1,6 +1,7 @@
 """Expand, run, and reproduce trials from a committed campaign manifest."""
 
 import argparse
+from collections.abc import Callable
 from dataclasses import dataclass
 import json
 import os
@@ -231,8 +232,8 @@ def prepare_common_weight_trials(args, spec, selected, environment):
     protocol = spec["schedule"]["common_weight"]
     binaries = args.bin_dir.resolve()
     add_claasp(args.claasp_source, spec["claasp_revision"])
-    builds = {solver["engine"]: balanced_paper.verify_build(binaries, solver)
-              for solver in spec["solvers"] if args.trial is None or solver == selected[0]["solver"]}
+    solvers = {trial["solver"]["engine"]: trial["solver"] for trial in selected}
+    builds = {engine: balanced_paper.verify_build(binaries, solver) for engine, solver in solvers.items()}
     sources = {}
     for path in dict.fromkeys([*(t["case_path"] for t in selected), protocol["control_case"]]):
         data, case = read_case(REPO, path)
@@ -322,69 +323,82 @@ def save_trial_result(output, row):
     append_jsonl(output / "results.jsonl", [row])
 
 
-def execute_trials(args, spec, selected, execute, manifest_path, ref, *, started=None, progress=None,
-                   save_result=None):
-    """Schedule, execute, and record trials independently of their origin."""
-    save_result = save_trial_result if save_result is None else save_result
-    schedule = spec.get("schedule")
-    matched = schedule is not None and args.trial is None
-    budget = schedule.get("budget_seconds") if matched else None
-    run_id = args.run_id or uuid.uuid4().hex
-    if started is None:
-        started = time.monotonic()
-    if progress is None:
-        progress = trial_progress(selected)
-    for trial in approved_blocks(trial_blocks(selected, schedule), budget, started, progress):
-        row = execute(trial, args.output / "runs" / trial["slot_id"])
-        if row is None:
-            continue
-        row.update(
-            trial_id=stable_id([ref, manifest_path, run_id, trial["slot_id"]]),
-            settings_id=trial["settings_id"], campaign_revision=ref, campaign_path=manifest_path,
-            campaign_run_id=run_id, trial_slot=trial["slot_id"],
-        )
-        save_result(args.output, row)
-        progress["completed_trials"] += 1
-        solver = trial["solver"]
-        print(f"{trial['case_id']} {solver['engine']}/{solver['configuration']} seed={trial['seed']} {row['status']}",
-              flush=True)
-    if matched:
-        progress.update(finished=True)
-        write_json(args.output / "checkpoint.json", progress)
+@dataclass(frozen=True)
+class CampaignSelection:
+    spec: dict
+    trials: list[dict]
+    archive: dict | None
+    manifest_path: str
+    revision: str
+
+    def matched(self, args):
+        return self.spec.get("schedule") is not None and args.trial is None
 
 
-def run(args):
-    path = args.path
-    spec, trials, archive = plan_campaign(path)
+@dataclass(frozen=True)
+class PreparedExecution:
+    execute: Callable
+    started: float
+    progress: dict
+    save_result: Callable = save_trial_result
+
+
+def read_and_validate_campaign(args):
+    spec, trials, archive = plan_campaign(args.path)
     ref = revision(REPO)
-    manifest_path = (REPO / path).resolve().relative_to(REPO).as_posix()
+    manifest_path = (REPO / args.path).resolve().relative_to(REPO).as_posix()
     selected = [t for t in trials if t["server"] == args.server and args.trial in {None, t["slot_id"]}]
     if archive is not None:
         if args.trial is None or not selected:
             raise ValueError("select an archived trial slot and its recorded server profile")
+    else:
+        if (args.claasp_source is None or args.bin_dir is None or getattr(args, "prepare_only", False)
+                or getattr(args, "legacy_image", None)):
+            raise ValueError("declarative runs require --claasp-source and --bin-dir")
+        if not selected:
+            raise ValueError("no trials selected for this server")
+        schedule = spec.get("schedule") or {}
+        case_paths = [*spec["cases"]]
+        for settings in (schedule.get("portfolio"), schedule.get("common_weight")):
+            if settings:
+                case_paths.append(settings["control_case"])
+        tracked = ["scripts", "schemas", manifest_path, *case_paths]
+        check = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "HEAD", "--", *tracked], check=False)
+        if check.returncode:
+            raise ValueError("commit changes to the campaign, cases, and runner before recording a trial")
+        subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", manifest_path, *case_paths],
+                       check=True, stdout=subprocess.DEVNULL)
+    return CampaignSelection(spec, selected, archive, manifest_path, ref)
+
+
+def run(args):
+    # 1. Read the manifest, validate it, and select the requested trials.
+    selection = read_and_validate_campaign(args)
+
+    # 2. Prepare inputs and run the preflight checks for this solver and execution setup.
+    prepared = prepare_execution(args, selection)
+
+    # 3. Execute and verify each benchmark trial.
+    results = execute_trials(args, selection, prepared)
+
+    # 4. Save the results as they arrive, so completed trials survive interruptions.
+    save_results(args, selection, prepared, results)
+
+
+def prepare_execution(args, selection):
+    spec = selection.spec
+    selected = selection.trials
+    manifest_path, ref = selection.manifest_path, selection.revision
+    if selection.archive is not None:
         args.output = args.output.resolve()
         args.output.mkdir(parents=True)
-        execute, recorder = archive_replay.archived_executor(REPO, args, spec, archive, add_claasp)
-        execute_trials(args, spec, selected, execute, manifest_path, ref, save_result=recorder)
-        return
-    if args.claasp_source is None or args.bin_dir is None or getattr(args, "prepare_only", False) or getattr(args, "legacy_image", None):
-        raise ValueError("declarative runs require --claasp-source and --bin-dir")
-    if not selected:
-        raise ValueError("no trials selected for this server")
+        execute, recorder = archive_replay.archived_executor(
+            REPO, args, spec, selected[0], selection.archive, add_claasp)
+        return PreparedExecution(execute, time.monotonic(), trial_progress(selected),
+                                 recorder if recorder is not None else save_trial_result)
     schedule = spec.get("schedule")
-    portfolio_spec = schedule.get("portfolio") if schedule else None
-    case_paths = [*spec["cases"]]
-    if portfolio_spec:
-        case_paths.append(portfolio_spec["control_case"])
-    common_weight = schedule.get("common_weight") if schedule else None
-    if common_weight:
-        case_paths.append(common_weight["control_case"])
-    tracked = ["scripts", "schemas", manifest_path, *case_paths]
-    check = subprocess.run(["git", "-C", str(REPO), "diff", "--quiet", "HEAD", "--", *tracked], check=False)
-    if check.returncode:
-        raise ValueError("commit changes to the campaign, cases, and runner before recording a trial")
-    subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", manifest_path, *case_paths],
-                   check=True, stdout=subprocess.DEVNULL)
+    portfolio_spec = selected[0].get("portfolio")
+    common_weight = selected[0].get("common_weight")
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=not schedule)
     binaries = args.bin_dir.resolve()
@@ -400,12 +414,14 @@ def run(args):
         if cpu not in allowed:
             raise ValueError("requested CPU is outside the available affinity")
         os.sched_setaffinity(0, {cpu})
-        timer = binaries / "gnu-time" if schedule else Path("/usr/bin/time")
+        timer_pin = (schedule or {}).get("timer_sha256")
+        timer = binaries / "gnu-time" if timer_pin else Path("/usr/bin/time")
         if not timer.is_file() or not os.access(timer, os.X_OK):
             raise ValueError(f"GNU time is required at {timer}")
-        timer_digest = sha256_file(timer) if schedule else None
-        if schedule and timer_digest != schedule["timer_sha256"]:
-            raise ValueError("GNU time executable hash differs from manifest")
+        if timer_pin:
+            timer_digest = sha256_file(timer)
+            if timer_digest != timer_pin:
+                raise ValueError("GNU time executable hash differs from manifest")
     if schedule:
         os.setpriority(os.PRIO_PROCESS, 0, 19)
     progress = trial_progress(selected)
@@ -416,13 +432,41 @@ def run(args):
     else:
         execute, started = prepare_option_trials(args, spec, selected, environment, progress)
 
-    execute_trials(args, spec, selected, execute, manifest_path, ref, started=started, progress=progress)
+    return PreparedExecution(execute, started, progress)
+
+
+def execute_trials(args, selection, prepared):
+    """Yield checked results in scheduled order, under the shared campaign budget."""
+    schedule = selection.spec.get("schedule")
+    budget = schedule.get("budget_seconds") if selection.matched(args) else None
+    blocks = trial_blocks(selection.trials, schedule)
+    for trial in approved_blocks(blocks, budget, prepared.started, prepared.progress):
+        row = prepared.execute(trial, args.output / "runs" / trial["slot_id"])
+        if row is not None:
+            yield trial, row
+
+
+def save_results(args, selection, prepared, results):
+    run_id = args.run_id or uuid.uuid4().hex
+    ref, manifest_path = selection.revision, selection.manifest_path
+    for trial, row in results:
+        row.update(
+            trial_id=stable_id([ref, manifest_path, run_id, trial["slot_id"]]),
+            settings_id=trial["settings_id"], campaign_revision=ref, campaign_path=manifest_path,
+            campaign_run_id=run_id, trial_slot=trial["slot_id"],
+        )
+        prepared.save_result(args.output, row)
+        prepared.progress["completed_trials"] += 1
+        solver = trial["solver"]
+        print(f"{trial['case_id']} {solver['engine']}/{solver['configuration']} seed={trial['seed']} {row['status']}",
+              flush=True)
+    if selection.matched(args):
+        prepared.progress.update(finished=True)
+        write_json(args.output / "checkpoint.json", prepared.progress)
 
 
 def prepare_option_trials(args, spec, selected, environment, progress):
-    schedule = spec.get("schedule")
-    matched = schedule is not None and args.trial is None
-    portfolio_spec = schedule.get("portfolio") if schedule else None
+    portfolio_spec = selected[0].get("portfolio")
     binaries = args.bin_dir.resolve()
     runner, label = SERVERS[args.server]
     machine = {**machine_metadata(), "node": label}
@@ -448,38 +492,58 @@ def prepare_option_trials(args, spec, selected, environment, progress):
             inputs[input_key] = source, input_digest, time.monotonic() - start
         return digests[key], inputs[input_key]
 
-    if matched or portfolio_spec:
-        solver = spec["solvers"][0]
+    cases, reasons, prepared = {}, {}, {}
+    configurations = {}
+    # Prepare every runnable input before starting any timed trial.
+    for trial in selected:
+        path = trial["case_path"]
+        if path not in cases:
+            cases[path] = read_case(REPO, path)
+        data, case = cases[path]
+        solver = trial["solver"]
+        engine, config = solver["engine"], solver["configuration"]
+        binary = binaries / engine
+        slot = trial["slot_id"]
+        reason = unavailable(trial, case, binary)
+        reasons[slot] = reason
+        if reason:
+            if portfolio_spec:
+                raise ValueError(f"{case.id}: {reason}")
+            continue
+        prepared[slot] = prepare(case, data, engine, binary, solver["build"])
+        configurations.setdefault(engine, {})[config] = OPTIONS[engine][config]
+
+    # Select the control from the execution setup. A socket-qualified portfolio
+    # checks its timing and answer together. A single process checks known answers.
+    if portfolio_spec:
+        solver = selected[0]["solver"]
         engine = solver["engine"]
         binary = binaries / engine
-        selected_paths = list(spec["cases"]) if matched else [selected[0]["case_path"]]
-        if portfolio_spec:
-            selected_paths.append(portfolio_spec["control_case"])
-        for path in dict.fromkeys(selected_paths):
-            data, case = read_case(REPO, path)
-            if reason := unavailable(selected[0], case, binary):
-                raise ValueError(f"{case.id}: {reason}")
-            prepare(case, data, engine, binary, solver["build"])
-    started = time.monotonic()
-    if portfolio_spec:
         data, control_case = read_case(REPO, portfolio_spec["control_case"])
+        if reason := unavailable(selected[0], control_case, binary):
+            raise ValueError(f"{control_case.id}: {reason}")
         _, (control_source, _, _) = prepare(control_case, data, engine, binary, solver["build"])
+        started = time.monotonic()
         qualification = qualify(args.output, engine, binary, control_source, portfolio_spec,
                                 worker_cpus, environment.companion)
         if not qualification["passed"]:
             progress.update(finished=True, termination="qualification_failed")
             write_json(args.output / "checkpoint.json", progress)
             raise ValueError("socket qualification failed; see qualification.json")
-    elif matched:
-        configurations = {s["configuration"]: OPTIONS[engine][s["configuration"]] for s in spec["solvers"]}
-        control(args.output, engine, binary, environment.timer, configurations)
+    else:
+        started = time.monotonic()
+        for engine, options in configurations.items():
+            root = args.output if len(configurations) == 1 else args.output / "controls" / engine
+            root.mkdir(parents=True, exist_ok=True)
+            control(root, engine, binaries / engine, environment.timer, options)
 
     def execute(trial, directory):
-        data, case = read_case(REPO, trial["case_path"])
+        data, case = cases[trial["case_path"]]
         solver = trial["solver"]
         engine = solver["engine"]
         binary = binaries / engine
-        reason = unavailable(trial, case, binary)
+        slot = trial["slot_id"]
+        reason = reasons[slot]
         measured = {}
         generation_seconds = None
         reproducible = None
@@ -488,8 +552,7 @@ def prepare_option_trials(args, spec, selected, environment, progress):
         if reason:
             status = "skipped"
         else:
-            build_digest, (source, input_digest, generation_seconds) = prepare(
-                case, data, engine, binary, solver["build"])
+            build_digest, (source, input_digest, generation_seconds) = prepared[slot]
             if worker_cpus is not None:
                 measured, _ = portfolio(engine, binary, source, solver["configuration"], trial["seed"],
                                         worker_cpus, trial["timeout_seconds"], directory)
