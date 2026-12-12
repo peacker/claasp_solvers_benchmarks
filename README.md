@@ -45,6 +45,9 @@ runs the trials, and saves results as they arrive. Preparation checks
 follow the solver and execution settings. Single-process runs use the
 same known-answer check for each selected solver configuration. Solver
 adapters supply the control inputs and verify the solver output.
+When the campaign's CLAASP checkout provides the public staged solver
+API, the runner delegates Kissat and MaxSAT command construction and
+result parsing to it. Older CLAASP pins use the historical solver I/O.
 During execution preparation, portfolios use a cross-socket timing
 check. It compares solo and concurrent runs of a control case and
 verifies the answer before measured trials begin. Archived replays use

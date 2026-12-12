@@ -15,10 +15,11 @@ import subprocess
 import sys
 import time
 
-from .maxsat import COMMANDS, read_answer, write_wcnf
+from .maxsat import COMMANDS
 from .metadata import BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
 from .peak_memory import collect_peak_memory
 from .solver_config import native_gurobi, parse_solver_configurations
+from .upstream_solver_io import maxsat_command, read_maxsat_answer, write_wcnf
 
 
 VERSIONS = {
@@ -125,7 +126,7 @@ def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir, cp
     problem = folder / "model.wcnf"
     variables = write_wcnf(source / "model.cnf", weights, problem)
     command = ["taskset", "-c", str(cpu), "/usr/bin/time", "-o", str(folder / "resource.txt"),
-               "-f", TIME, str(binary), *options, str(problem)]
+               "-f", TIME, *maxsat_command(binary, problem, options=options)]
     start = time.monotonic()
     log_path = folder / "solver.log"
     timed_out = False
@@ -147,7 +148,7 @@ def external_maxsat_trial(engine, source, folder, model, seconds, binary_dir, cp
               "solver_sha256": sha256(binary.read_bytes()).hexdigest()}
     if timed_out:
         return result
-    status, cost, literals = read_answer(log_path.read_text(errors="replace"), variables)
+    status, cost, literals = read_maxsat_answer(log_path.read_text(errors="replace"), variables, returncode=proc.returncode)
     result["status"] = status
     if proc.returncode not in {0, 10, 20, 30} or status == "unknown":
         raise RuntimeError(f"{engine} returned exit {proc.returncode}, see {log_path}")
@@ -180,7 +181,7 @@ def open_wbo_portfolio(source, folder, model, seconds, cores, seed):
     }
     if status == "optimal":
         winner = next(worker for worker in report["workers"] if worker["cpu"] == report["winner_cpu"])
-        answer, cost, literals = read_answer((logs / winner["log"]).read_text(), variables)
+        answer, cost, literals = read_maxsat_answer((logs / winner["log"]).read_text(), variables)
         if answer != "optimal" or literals is None:
             raise ValueError("Open-WBO portfolio winner lacks a complete optimum")
         result["witness"] = check_maxsat(source, folder, model, literals, cost)
