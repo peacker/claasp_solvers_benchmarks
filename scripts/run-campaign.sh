@@ -3,7 +3,7 @@
 set -euo pipefail
 
 usage() {
-    echo "usage: $0 {matrix MANIFEST ...|balanced-paper HOST_SLOT|socket-option-portfolio}" >&2
+    echo "usage: $0 {matrix MANIFEST ...|balanced-paper HOST_SLOT}" >&2
     exit 2
 }
 
@@ -17,10 +17,6 @@ case "$mode" in
     balanced-paper)
         [[ $# -eq 2 && "$2" =~ ^[13]$ ]] || usage
         command=(taskset -c 20 python3 -u -m scripts.claasp_bench.balanced_paper . --host-slot "$2")
-        ;;
-    socket-option-portfolio)
-        [[ $# -eq 1 ]] || usage
-        command=(python3 -u -m scripts.claasp_bench.socket_option_portfolio .)
         ;;
     *) usage ;;
 esac
