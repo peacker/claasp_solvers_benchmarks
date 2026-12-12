@@ -51,6 +51,16 @@ def stable_id(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def describe_trial(settings, case_path, case, attempt, seed, *, settings_id=None, slot_id=None):
+    """Use the same trial fields for new runs and reconstructed archive slots."""
+    if settings_id is None:
+        settings_id = stable_id(settings)
+    return {**settings, "case_path": case_path, "settings_id": settings_id,
+            "goal": case["goal"], "analysis": case["analysis"], "primitive": case["primitive"],
+            "attempt": attempt, "seed": seed,
+            "slot_id": slot_id if slot_id is not None else stable_id([settings_id, attempt, seed])}
+
+
 def expand_campaign(repo: Path, path: Path):
     repo = repo.resolve()
     path = (repo / path).resolve()
@@ -172,8 +182,5 @@ def expand_campaign(repo: Path, path: Path):
             settings["common_weight"] = spec["schedule"]["common_weight"]
         config_id = stable_id(settings)
         for attempt, seed in enumerate(seeds, 1):
-            trials.append({**settings, "case_path": name, "settings_id": config_id,
-                           "goal": case.goal, "analysis": case.analysis, "primitive": case.primitive,
-                           "attempt": attempt, "seed": seed,
-                           "slot_id": stable_id([config_id, attempt, seed])})
+            trials.append(describe_trial(settings, name, source, attempt, seed, settings_id=config_id))
     return spec, trials

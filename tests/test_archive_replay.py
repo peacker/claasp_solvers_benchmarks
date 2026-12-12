@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from scripts import run_campaign
 from scripts.claasp_bench import archive_replay
 from scripts.claasp_bench.worker import run_worker
 
@@ -32,10 +33,63 @@ class ArchiveReplayTests(unittest.TestCase):
             "maxsat-overnight": 180, "maxsat-primary": 54, "pilot": 50, "trail-comparison-01": 270,
         })
 
+    def test_archived_trial_descriptions_keep_slots_and_use_the_campaign_fields(self):
+        _, declared, _ = run_campaign.plan_campaign(Path("benchmarks/campaign-example/campaign.json"))
+        for path in sorted((ROOT / "benchmarks" / "archived").glob("*/campaign.json")):
+            with self.subTest(manifest=path.parent.name):
+                spec, trials, grid = run_campaign.plan_campaign(path)
+                self.assertEqual([t["slot_id"] for t in trials], list(grid))
+                for trial in trials:
+                    row = grid[trial["slot_id"]][1]
+                    self.assertEqual(trial.keys(), declared[0].keys())
+                    self.assertEqual(trial["solver"].keys(), declared[0]["solver"].keys())
+                    self.assertEqual(trial["solver"]["engine"], row["execution"]["solver"])
+                    self.assertEqual(trial["settings_id"], row["settings_id"])
+                    self.assertEqual(trial["slot_id"], row["trial_slot"])
+                    self.assertEqual(trial["server"], spec["servers"][0])
+
+    def test_archived_replay_dispatches_and_records_through_the_shared_loop(self):
+        for protocol, folder in (("claasp-v32", "claasp-v32"), ("bare-metal", "linear-calibration"), ("craft08", "craft08")):
+            with self.subTest(protocol=protocol), TemporaryDirectory() as temp:
+                path = Path("benchmarks/archived") / folder / "campaign.json"
+                spec, trials, grid = run_campaign.plan_campaign(path)
+                selected = trials[0]
+                case_path, archived_row = grid[selected["slot_id"]]
+                definition = ({}, object()) if protocol == "claasp-v32" else archive_replay.case_definition(
+                    ROOT, spec, case_path, archived_row)
+                output = Path(temp) / "run"
+                args = SimpleNamespace(path=path, trial=selected["slot_id"], server=spec["servers"][0],
+                                       output=output, run_id="test-replay", prepare_only=False,
+                                       claasp_source=Path(temp))
+                measurement = {"schema_version": 1, "benchmark_id": selected["case_id"],
+                               "primitive": selected["primitive"], "execution": {}, "status": "sat",
+                               "timing": {"wall_time_seconds": 0.125}}
+                with patch.object(run_campaign, "execute_trials", wraps=run_campaign.execute_trials) as loop, \
+                        patch.object(run_campaign, "add_claasp"), \
+                        patch.object(archive_replay, "case_definition", return_value=definition), \
+                        patch.object(archive_replay, "prepare_native", return_value=(Path(temp), Path(temp))), \
+                        patch.object(archive_replay, "sha256_file", return_value="digest"), \
+                        patch.object(archive_replay, "replay_legacy", return_value=measurement) as legacy, \
+                        patch.object(archive_replay, "replay_native", return_value=measurement) as native:
+                    run_campaign.run(args)
+                loop.assert_called_once()
+                self.assertEqual(loop.call_args.args[2], [selected])
+                if protocol == "claasp-v32":
+                    self.assertEqual(legacy.call_args.args[2], selected)
+                    native.assert_not_called()
+                else:
+                    self.assertEqual(native.call_args.args[1], selected)
+                    legacy.assert_not_called()
+                result_name = "replay.json" if protocol == "craft08" else "results.jsonl"
+                row = json.loads((output / result_name).read_text())
+                self.assertEqual(row["replay_of"], selected["slot_id"])
+                self.assertEqual(row["trial_slot"], selected["slot_id"])
+                self.assertEqual(row["timing"], measurement["timing"])
+
     def test_rejects_mutable_legacy_docker_tag_before_starting_container(self):
         args = SimpleNamespace(legacy_image="tiicrc/claasp-base:latest")
         with self.assertRaisesRegex(ValueError, "immutable --legacy-image"):
-            archive_replay.replay_legacy(ROOT, args, {}, None)
+            archive_replay.replay_legacy(ROOT, args, {}, {}, None)
 
     def test_legacy_worker_filters_to_one_verified_solver(self):
         path = ROOT / "benchmarks/smoke/aes_differential_find_one_r1b128k128_all_models.json"

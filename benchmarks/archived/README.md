@@ -2,9 +2,11 @@
 
 The archive manifests link each original measurement to its case definition.
 They refer to published result bundles, which remain the source of the
-original outcomes and timing. GitHub Actions lists these slots without
-scheduling benchmarks. A replay writes separate output for one selected
-slot. It does not modify the archived measurement.
+original outcomes and timing. The runner describes an archived slot using
+the same trial fields as a new campaign. A replay selects one such slot
+and uses the shared trial loop with the historical solver environment.
+GitHub Actions lists the archive slots without scheduling benchmarks.
+Replay results go to a separate output directory.
 
 Use **Full Database → Reproduce** for the pinned checkout, slot, and
 commands. Use `python3 -u scripts/run_campaign.py preview MANIFEST`

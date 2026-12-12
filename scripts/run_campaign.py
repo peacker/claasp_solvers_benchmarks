@@ -306,11 +306,75 @@ def approved_blocks(blocks, budget_seconds, started, progress):
         yield from block
 
 
+def plan_campaign(path):
+    if "archive" in json.loads((REPO / path).read_text()):
+        spec, grid = archive_replay.load_archive(REPO, path)
+        return spec, archive_replay.describe_trials(REPO, spec, grid), grid
+    spec, trials = expand_campaign(REPO, path)
+    return spec, trials, None
+
+
+def trial_progress(selected):
+    return {"finished": False, "completed_trials": 0, "planned_trials": len(selected), "termination": "all_trials"}
+
+
+def save_trial_result(output, row):
+    append_jsonl(output / "results.jsonl", [row])
+
+
+def execute_trials(args, spec, selected, execute, manifest_path, ref, *, started=None, progress=None,
+                   save_result=save_trial_result):
+    """Schedule, execute, and record trials independently of their origin."""
+    schedule = spec.get("schedule")
+    matched = schedule is not None and args.trial is None
+    budget = schedule.get("budget_seconds") if matched else None
+    run_id = args.run_id or uuid.uuid4().hex
+    if started is None:
+        started = time.monotonic()
+    if progress is None:
+        progress = trial_progress(selected)
+    for trial in approved_blocks(trial_blocks(selected, schedule), budget, started, progress):
+        row = execute(trial, args.output / "runs" / trial["slot_id"])
+        if row is None:
+            continue
+        row.update(
+            trial_id=stable_id([ref, manifest_path, run_id, trial["slot_id"]]),
+            settings_id=trial["settings_id"], campaign_revision=ref, campaign_path=manifest_path,
+            campaign_run_id=run_id, trial_slot=trial["slot_id"],
+        )
+        save_result(args.output, row)
+        progress["completed_trials"] += 1
+        solver = trial["solver"]
+        print(f"{trial['case_id']} {solver['engine']}/{solver['configuration']} seed={trial['seed']} {row['status']}",
+              flush=True)
+    if matched:
+        progress.update(finished=True)
+        write_json(args.output / "checkpoint.json", progress)
+
+
+def save_craft_replay(output, row):
+    write_json(output / "replay.json", row)
+
+
 def run(args):
     path = args.path
-    spec, trials = expand_campaign(REPO, path)
+    spec, trials, archive = plan_campaign(path)
     ref = revision(REPO)
     manifest_path = (REPO / path).resolve().relative_to(REPO).as_posix()
+    selected = [t for t in trials if t["server"] == args.server and args.trial in {None, t["slot_id"]}]
+    if archive is not None:
+        if args.trial is None or not selected:
+            raise ValueError("select an archived trial slot and its recorded server profile")
+        args.output = args.output.resolve()
+        args.output.mkdir(parents=True)
+        execute = archive_replay.archived_executor(REPO, args, spec, archive, add_claasp)
+        recorder = save_craft_replay if spec["archive"]["protocol"] == "craft08" else save_trial_result
+        execute_trials(args, spec, selected, execute, manifest_path, ref, save_result=recorder)
+        return
+    if args.claasp_source is None or args.bin_dir is None or getattr(args, "prepare_only", False) or getattr(args, "legacy_image", None):
+        raise ValueError("declarative runs require --claasp-source and --bin-dir")
+    if not selected:
+        raise ValueError("no trials selected for this server")
     schedule = spec.get("schedule")
     portfolio_spec = schedule.get("portfolio") if schedule else None
     case_paths = [*spec["cases"]]
@@ -325,14 +389,9 @@ def run(args):
         raise ValueError("commit changes to the campaign, cases, and runner before recording a trial")
     subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", manifest_path, *case_paths],
                    check=True, stdout=subprocess.DEVNULL)
-    selected = [t for t in trials if t["server"] == args.server and args.trial in {None, t["slot_id"]}]
-    if not selected:
-        raise ValueError("no trials selected for this server")
-    matched = schedule is not None and args.trial is None
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=not schedule)
     binaries = args.bin_dir.resolve()
-    run_id = args.run_id or uuid.uuid4().hex
     os.environ.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1", LC_ALL="C")
     cpu = timer = timer_digest = worker_cpus = companion = None
     if portfolio_spec:
@@ -353,7 +412,7 @@ def run(args):
             raise ValueError("GNU time executable hash differs from manifest")
     if schedule:
         os.setpriority(os.PRIO_PROCESS, 0, 19)
-    progress = {"finished": False, "completed_trials": 0, "planned_trials": len(selected), "termination": "all_trials"}
+    progress = trial_progress(selected)
     environment = TrialEnvironment(manifest_path, ref, cpu, timer, timer_digest, worker_cpus, companion)
     if common_weight:
         execute = prepare_common_weight_trials(args, spec, selected, environment)
@@ -361,22 +420,7 @@ def run(args):
     else:
         execute, started = prepare_option_trials(args, spec, selected, environment, progress)
 
-    budget = schedule.get("budget_seconds") if matched else None
-    for trial in approved_blocks(trial_blocks(selected, schedule), budget, started, progress):
-        row = execute(trial, args.output / "runs" / trial["slot_id"])
-        row.update(
-            trial_id=stable_id([ref, manifest_path, run_id, trial["slot_id"]]),
-            settings_id=trial["settings_id"], campaign_revision=ref, campaign_path=manifest_path,
-            campaign_run_id=run_id, trial_slot=trial["slot_id"],
-        )
-        append_jsonl(args.output / "results.jsonl", [row])
-        progress["completed_trials"] += 1
-        solver = trial["solver"]
-        print(f"{trial['case_id']} {solver['engine']}/{solver['configuration']} seed={trial['seed']} {row['status']}",
-              flush=True)
-    if matched:
-        progress.update(finished=True)
-        write_json(args.output / "checkpoint.json", progress)
+    execute_trials(args, spec, selected, execute, manifest_path, ref, started=started, progress=progress)
 
 
 def prepare_option_trials(args, spec, selected, environment, progress):
@@ -542,15 +586,7 @@ def main():
     args = parser.parse_args()
     if args.command == "preview":
         for path in args.paths or sorted((REPO / "benchmarks").rglob("campaign.json")):
-            if "archive" in json.loads((REPO / path).read_text()):
-                spec, grid = archive_replay.load_archive(REPO, path)
-                trials = [{"slot_id": slot, "case_path": case, "case_id": row["benchmark_id"],
-                           "server": spec["servers"][0], "solver": row["execution"]["solver"],
-                           "seed": row["execution"].get("seed"), "cores": row["execution"].get("num_threads")}
-                          for slot, (case, row) in grid.items()]
-                print(json.dumps({"campaign": spec["id"], "trials": trials}, sort_keys=True))
-                continue
-            spec, trials = expand_campaign(REPO, path)
+            spec, trials, _ = plan_campaign(path)
             if "schedule" in spec:
                 trials = [trial for server in spec["servers"]
                           for block in trial_blocks([t for t in trials if t["server"] == server], spec["schedule"])
@@ -564,12 +600,7 @@ def main():
         add_claasp(args.claasp_source, args.claasp_revision)
         data, case = read_case(REPO, args.case_path)
         print(json.dumps(balanced_paper.generate_case(data, case, args.output), sort_keys=True))
-    elif "archive" in json.loads((REPO / args.path).read_text()):
-        spec, grid = archive_replay.load_archive(REPO, args.path)
-        archive_replay.run_archived(REPO, args, spec, grid, add_claasp)
     else:
-        if args.claasp_source is None or args.bin_dir is None or args.prepare_only or args.legacy_image:
-            parser.error("declarative runs require --claasp-source and --bin-dir")
         run(args)
 
 
