@@ -10,8 +10,9 @@ import unittest
 from unittest.mock import patch
 
 from schemas.campaign import expand_campaign
-from scripts.claasp_bench.archive_replay import load_archive
 from scripts import run_campaign
+from scripts.claasp_bench import option_screen
+from scripts.claasp_bench.archive_replay import load_archive
 from scripts.run_campaign import approved_blocks, recipe, trial_blocks
 from scripts.claasp_bench.loader import load_benchmarks
 from scripts.claasp_bench.socket_option_portfolio import qualification_report
@@ -148,17 +149,61 @@ class CampaignTests(unittest.TestCase):
                         events.append("input")
                         return "input"
 
-                    def check(*_):
-                        events.append("control")
+                    def control(engine, command, source, directory, seconds, timer):
+                        events.append(source.stem)
+                        self.assertEqual(engine, "kissat")
+                        self.assertIn("--sat", command)
+                        return {"status": source.stem.removeprefix("control-"), "objective": None}
 
                     with patch.object(run_campaign, "unavailable", return_value=None), \
                          patch.object(run_campaign, "add_claasp"), \
                          patch.object(run_campaign, "verify_build", return_value="binary"), \
                          patch.object(run_campaign, "generate_input", side_effect=generate), \
-                         patch.object(run_campaign, "control", side_effect=check) as control, \
+                         patch.object(option_screen, "run_trial", side_effect=control), \
                          patch.object(run_campaign, "run_trial") as solver:
                         run_campaign.prepare_option_trials(args, spec, selected, environment, {})
-                        self.assertEqual(events, ["input", "control"])
-                        control.assert_called_once_with(root, "kissat", root / "kissat", root / "time",
-                                                        {"sat": ("--sat",)})
+                        self.assertEqual(events, ["input", "control-sat", "control-unsat"])
+                        report = json.loads((root / "control-results.json").read_text())
+                        self.assertEqual([row["status"] for row in report], ["sat", "unsat"])
                         solver.assert_not_called()
+
+    def test_option_control_rejects_wrong_objective(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            controls = option_screen.known_answer_controls(
+                output, "open-wbo", output / "open-wbo", output / "time", {"default": ()}
+            )
+            with patch.object(option_screen, "run_trial", return_value={"status": "optimal", "objective": 1}):
+                with self.assertRaisesRegex(ValueError, r"expected optimal with objective 2, got optimal with objective 1"):
+                    run_campaign.run_known_answer_checks(output, controls)
+            report = json.loads((output / "control-results.json").read_text())
+            self.assertEqual(report[0]["objective"], 1)
+
+    def test_common_weight_checks_every_engine_and_rejects_wrong_answer(self):
+        path = Path("benchmarks/paper-balanced-01/slot-1/campaign.json")
+        spec, selected = expand_campaign(REPO, path)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            args = SimpleNamespace(output=root, bin_dir=root, claasp_source=root)
+            environment = run_campaign.TrialEnvironment(str(path), "ref", 0, root / "time", None, None, None)
+
+            def control(_, source, plan, case, engine, directory, seconds):
+                self.assertEqual(directory, root / "control" / engine)
+                self.assertEqual(seconds, spec["schedule"]["common_weight"]["control_timeout_seconds"])
+                return {"status": "optimum", "verification": {"witness": {"objective": case["reference_optimum"]}}}
+
+            with patch.object(run_campaign, "add_claasp"), \
+                 patch.object(run_campaign.balanced_paper, "verify_build"), \
+                 patch.object(run_campaign.balanced_paper, "generate_case"), \
+                 patch.object(run_campaign.balanced_paper, "run_trial", side_effect=control) as solver:
+                run_campaign.prepare_common_weight_trials(args, spec, selected, environment)
+                self.assertEqual({call.args[4] for call in solver.call_args_list},
+                                 {solver["engine"] for solver in spec["solvers"]})
+                self.assertEqual(solver.call_count, len(spec["solvers"]))
+                (root / "control-results.json").unlink()
+                solver.side_effect = None
+                solver.return_value = {"status": "timeout", "verification": {"witness": None}}
+                with self.assertRaisesRegex(ValueError, "known-answer control failed"):
+                    run_campaign.prepare_common_weight_trials(args, spec, selected, environment)
+                report = json.loads((root / "control-results.json").read_text())
+                self.assertEqual([row["status"] for row in report], ["timeout"])

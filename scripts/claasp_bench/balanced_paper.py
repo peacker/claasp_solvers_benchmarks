@@ -144,6 +144,15 @@ def model_command(binaries, source, engine, seconds):
     return [*command, str(source / name)], name
 
 
+def replay_command(source, engine, seconds):
+    if engine == "kissat":
+        return ["bin/kissat", "--seed=1", str(source / "model.cnf")]
+    command, _ = model_command(Path("bin"), source, engine, seconds)
+    if engine == "scip":
+        command[0] = "python3"
+    return command
+
+
 def named_assignment(values, columns, prefix=""):
     if not values:
         return None

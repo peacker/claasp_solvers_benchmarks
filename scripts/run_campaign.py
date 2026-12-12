@@ -3,6 +3,7 @@
 import argparse
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,6 @@ import random
 from shlex import join
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import time
 import uuid
 
@@ -18,11 +18,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from schemas.campaign import SERVERS, expand_campaign, read_case, stable_id
 from scripts.claasp_bench import archive_replay, balanced_paper
-from scripts.claasp_bench.linear_calibration import build_relation, speck_suite_models
-from scripts.claasp_bench.maxsat import write_wcnf
 from scripts.claasp_bench.metadata import machine_metadata
-from scripts.claasp_bench.native_inputs import at_most
-from scripts.claasp_bench.option_screen import OPTIONS, cases_suffix, control, now, run_trial, sha256_file, solver_command, write_json
+from scripts.claasp_bench.known_answer import KnownAnswer, run_known_answer_checks
+from scripts.claasp_bench.option_screen import (
+    OPTIONS, ROUTES, cases_suffix, generate_input, known_answer_controls, now, run_trial,
+    sha256_file, solver_command, unavailable, verify_build, write_json,
+)
 from scripts.claasp_bench.results import append_jsonl
 from scripts.claasp_bench.socket_option_portfolio import portfolio, qualify, topology, worker_commands
 
@@ -30,73 +31,9 @@ REPO = Path(__file__).resolve().parents[1]
 CLAASP_URL = "https://github.com/Crypto-TII/claasp"
 REPO_URL = "https://github.com/peacker/claasp_solvers_benchmarks"
 CLI = ["python3", "-u", "scripts/run_campaign.py"]
-ROUTES = {
-    "kissat": ("decide_weight_threshold", "SAT"),
-    "open-wbo": ("minimize_trail_weight", "MAXSAT"),
-}
-
-
 def revision(root):
     return subprocess.check_output(["git", "-c", f"safe.directory={root}", "-C", str(root),
                                     "rev-parse", "HEAD"], text=True).strip()
-
-
-def generate_input(case, spec, solver, destination):
-    if destination.exists():
-        raise ValueError(f"output already exists: {destination}")
-    with TemporaryDirectory() as tmp:
-        cnf = destination if solver == "kissat" else Path(tmp) / "model.cnf"
-        parameters = case.parameters
-        if parameters.get("variant") == "keccak800":
-            from claasp.primitives import Keccak
-            from claasp.representations.constraints.sat.exporters import DimacsExporter
-            from claasp.representations.constraints.sat.trails import WordXorLinearSATModel
-
-            model = WordXorLinearSATModel(Keccak(parameters["number_of_rounds"], 32),
-                                          nonzero_input="plaintext", maximum_weight=parameters["weight_limit"])
-            text = DimacsExporter().export(model.cnf_formula(), include_variable_map=False)
-            with cnf.open("x", encoding="ascii") as stream:
-                stream.write(text)
-        else:
-            count, clauses, weights = boolean_relation(case, spec)
-            with cnf.open("x") as stream:
-                print("p cnf", count, len(clauses), file=stream)
-                for clause in clauses:
-                    print(*clause, 0, file=stream)
-            if solver == "open-wbo":
-                if not weights:
-                    raise ValueError("MaxSAT route requires an exact integral Boolean objective")
-                write_wcnf(cnf, weights, destination)
-    digest = sha256_file(destination)
-    expected = spec.get("input_sha256")
-    if isinstance(expected, dict):
-        expected = expected.get("model." + cases_suffix(solver))
-    if expected and digest != expected:
-        raise ValueError(f"{case.id}: generated solver input differs from the frozen hash")
-    return digest
-
-
-def boolean_relation(case, spec):
-    parameters = case.parameters
-    if spec.get("input_encoding") == "speck-suite-cnf":
-        formula, lp = speck_suite_models(parameters["number_of_rounds"], parameters["fixed_input_differences"])
-        objective = dict(lp.objective.terms)
-        if not objective or set(objective.values()) != {1}:
-            raise ValueError("SPECK suite requires a unit-weight objective")
-        weights = [i for i, name in enumerate(formula.variables, 1) if name in objective]
-        if len(weights) != len(objective):
-            raise ValueError("SPECK objective variables are missing from the CNF")
-        if "weight_limit" in parameters:
-            count, extra = at_most(weights, parameters["weight_limit"], formula.variable_count)
-            return count, (*formula.clauses, *extra), weights
-        return formula.variable_count, formula.clauses, weights
-
-    model, relation = build_relation(parameters, case.analysis)
-    weights = []
-    if not model._probability_bits and model._weight_names:
-        positions = {name: i for i, name in enumerate(relation.variables, 1)}
-        weights = [positions[name] for name in model._weight_names]
-    return len(relation.variables), relation.assertions, weights
 
 
 def add_claasp(source, expected):
@@ -107,41 +44,6 @@ def add_claasp(source, expected):
     if changed.returncode:
         raise ValueError("CLAASP tracked source has local changes")
     sys.path.insert(0, str(source.resolve() / "src"))
-
-
-def unavailable(trial, case, binary):
-    solver = trial["solver"]
-    engine = solver["engine"]
-    if engine not in ROUTES:
-        return "solver has no declarative adapter"
-    if solver["configuration"] not in OPTIONS[engine]:
-        return "configuration has no declarative adapter"
-    variant = case.parameters.get("variant")
-    supported_relation = variant in {"present-80", "simon-32-64", "des", "ascon"} or (
-        (variant == "speck-32-64" and case.analysis == "differential")
-        or (variant == "keccak800" and case.analysis == "linear" and engine == "kissat")
-    )
-    if case.goal != ROUTES[engine][0] or case.analysis not in {"linear", "differential"} or not supported_relation:
-        return "case relation or task has no adapter for this solver"
-    if trial["cores"] != 1 and "portfolio" not in trial:
-        return "this adapter requires a one-core budget or a qualified portfolio"
-    if not binary.is_file() or not os.access(binary, os.X_OK):
-        return "requested solver executable is unavailable"
-    return None
-
-
-def verify_build(engine, binary, build):
-    digest = sha256_file(binary)
-    if len(build) == 64:
-        if digest != build:
-            raise ValueError(f"{engine}: executable hash differs from manifest")
-    elif engine == "kissat":
-        reported = subprocess.check_output([str(binary), "--id"], text=True, timeout=5).strip()
-        if reported != build:
-            raise ValueError(f"{engine}: source revision differs from manifest")
-    else:
-        raise ValueError(f"{engine}: this adapter requires an executable SHA-256")
-    return digest
 
 
 def recipe(path, ref, trial, digest, binary_digest, cpu, timer_digest=None, worker_cpus=None):
@@ -187,12 +89,7 @@ def common_weight_recipe(path, ref, trial, input_digest, solver_digest, cpu, tim
     source = Path("model")
     engine = trial["solver"]["engine"]
     version = trial["claasp_revision"]
-    if engine == "kissat":
-        argv = ["bin/kissat", "--seed=1", str(source / "model.cnf")]
-    else:
-        argv, _ = balanced_paper.model_command(Path("bin"), source, engine, trial["timeout_seconds"])
-        if engine == "scip":
-            argv[0] = "python3"
+    argv = balanced_paper.replay_command(source, engine, trial["timeout_seconds"])
     commands = [
         join(["git", "checkout", "--detach", ref]),
         join(["git", "clone", CLAASP_URL, "claasp-source"]),
@@ -248,11 +145,18 @@ def prepare_common_weight_trials(args, spec, selected, environment):
         return balanced_paper.run_trial(binaries, source, {"campaign": spec["id"],
                                       "claasp_revision": spec["claasp_revision"]}, fields, engine, directory, seconds)
 
-    controls = [run_trial(protocol["control_case"], engine, args.output / "control" / engine,
-                          protocol["control_timeout_seconds"]) for engine in builds]
-    write_json(args.output / "control-results.json", controls)
-    if any(row["status"] != "optimum" for row in controls):
-        raise ValueError("a solver failed the common optimum control")
+    control_path = protocol["control_case"]
+    expected = KnownAnswer("optimum", sources[control_path][0]["reference_optimum"], tolerance=1e-6)
+
+    def run_control(engine):
+        row = run_trial(control_path, engine, args.output / "control" / engine,
+                        protocol["control_timeout_seconds"])
+        witness = row["verification"]["witness"]
+        return row, witness["objective"] if witness else None
+
+    run_known_answer_checks(args.output, (
+        (engine, expected, partial(run_control, engine)) for engine in builds
+    ))
 
     def execute(trial, directory):
         engine = trial["solver"]["engine"]
@@ -535,7 +439,9 @@ def prepare_option_trials(args, spec, selected, environment, progress):
         for engine, options in configurations.items():
             root = args.output if len(configurations) == 1 else args.output / "controls" / engine
             root.mkdir(parents=True, exist_ok=True)
-            control(root, engine, binaries / engine, environment.timer, options)
+            run_known_answer_checks(
+                root, known_answer_controls(root, engine, binaries / engine, environment.timer, options)
+            )
 
     def execute(trial, directory):
         data, case = cases[trial["case_path"]]
