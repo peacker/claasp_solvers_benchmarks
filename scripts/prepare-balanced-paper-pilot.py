@@ -12,8 +12,8 @@ import sys
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from claasp_bench.maxsat import write_wcnf
-from claasp_bench.option_screen import sha256_file, write_json
+from scripts.claasp_bench.maxsat import write_wcnf
+from scripts.claasp_bench.option_screen import sha256_file, write_json
 
 CAMPAIGN = "paper_balanced_01"
 SOURCES = {

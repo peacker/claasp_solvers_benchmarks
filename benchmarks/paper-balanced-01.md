@@ -36,6 +36,8 @@ with their verification scope.
 Use `scripts/prepare-balanced-paper-pilot.py` on the prior staged
 CLAASP inputs to produce the model plan. Stage the binary and Python
 dependencies in the campaign directory with `scripts/run-balanced-paper-pilot.sh`.
+The staged runtime includes `scripts/claasp_bench/`, `scripts/__init__.py`,
+and `schemas/` at the same paths relative to the campaign directory.
 Use `scripts/sync-option-screen.sh` to copy checkpoint records and raw logs.
 See the [case manifests](paper-balanced-01) and
 [paper evidence register](paper-evidence.md).

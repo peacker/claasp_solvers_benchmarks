@@ -3,10 +3,13 @@
 import argparse
 from collections import defaultdict
 from pathlib import Path
+import sys
 
-from claasp_bench.metadata import BARE_METAL_RUNNER, annotate_bare_metal
-from claasp_bench.loader import load_benchmarks
-from claasp_bench.results import append_jsonl, load_result_records
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.claasp_bench.metadata import BARE_METAL_RUNNER, annotate_bare_metal
+from scripts.claasp_bench.loader import load_benchmarks
+from scripts.claasp_bench.results import append_jsonl, load_result_records
 
 
 def check(condition, detail):
@@ -22,7 +25,7 @@ def main():
     args = parser.parse_args()
 
     pin = Path("CLAASP_REVISION").read_text().strip()
-    published = Path("published-results")
+    published = Path("results/verified")
     checksums = {name: digest for digest, name in
                  (line.split(maxsplit=1) for line in args.checksums.read_text().splitlines())}
     objectives = defaultdict(set)

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .metadata import machine_metadata
-from .schema import Benchmark, benchmark_to_dict, utc_now
+from schemas.schema import Benchmark, benchmark_to_dict, utc_now
 
 
 def maxrss_to_mb(maxrss: int) -> float:
@@ -161,7 +161,7 @@ class DockerRunner:
                     actual_image,
                     "bash",
                     "-lc",
-                    f"sage -python -m claasp_bench.worker {container_manifest}",
+                    f"sage -python -m scripts.claasp_bench.worker {container_manifest}",
                 ]
             )
             try:

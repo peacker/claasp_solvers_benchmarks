@@ -79,7 +79,7 @@ def rc2_trial(source, folder, model, seconds, cpu):
 
     command = ["taskset", "-c", str(cpu), "/usr/bin/time", "-o",
                str(folder / "resource.txt"), "-f", TIME, sys.executable,
-               "-m", "claasp_bench.bare_metal", "--rc2-worker", str(source)]
+               "-m", "scripts.claasp_bench.bare_metal", "--rc2-worker", str(source)]
     start = time.monotonic()
     with (folder / "solver.log").open("w") as log:
         proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)

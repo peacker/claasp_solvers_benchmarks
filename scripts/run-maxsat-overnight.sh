@@ -15,7 +15,7 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 deadline="$(($(date +%s)+28800))"
 run() {
-    python3 -m claasp_bench.bare_metal "$1" --root "$staged" --output "$2" \
+    python3 -m scripts.claasp_bench.bare_metal "$1" --root "$staged" --output "$2" \
         --single-cpu "$cpu" --stop-by "$deadline" --repeat "$3"
 }
 run benchmarks/maxsat-primary "$destination/primary" 1

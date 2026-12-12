@@ -61,7 +61,7 @@ PY
 (cd "$tools" && sha256sum portfolio.py scip_runner.py > SHA256SUMS)
 
 cd "$repo"
-runner=(python3 -m claasp_bench.bare_metal benchmarks/trail-comparison-01
+runner=(python3 -m scripts.claasp_bench.bare_metal benchmarks/trail-comparison-01
         --root "$staged" --output "$output" --tool-root "$tools")
 "${runner[@]}" --dry-run
 "${runner[@]}"

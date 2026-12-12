@@ -8,7 +8,7 @@ from pathlib import Path
 from statistics import median
 from typing import Any, Iterable
 
-from .schema import validate_result
+from schemas.schema import validate_result
 
 
 def write_json(path: Path, data: Any) -> None:
@@ -28,7 +28,7 @@ def append_jsonl(path: Path, records: Iterable[dict[str, Any]]) -> None:
 
 
 def load_result_records(path: Path) -> list[dict[str, Any]]:
-    from .schema import SchemaError
+    from schemas.schema import SchemaError
     files = [path] if path.is_file() else sorted(path.rglob("*.jsonl")) + sorted(path.rglob("*.json"))
     records: list[dict[str, Any]] = []
     for file_path in files:

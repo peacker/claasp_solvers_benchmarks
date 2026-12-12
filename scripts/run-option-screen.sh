@@ -28,4 +28,4 @@ lscpu -e=CPU,CORE,SOCKET,NODE > topology.txt
 for item in cpu.max cpuset.cpus.effective memory.max; do
     cat "/sys/fs/cgroup/$item" > "$item"
 done
-taskset -c "$1" python3 -u -m claasp_bench.option_screen .
+taskset -c "$1" python3 -u -m scripts.claasp_bench.option_screen .

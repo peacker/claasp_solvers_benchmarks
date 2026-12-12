@@ -10,7 +10,6 @@ from .loader import check_file_names, load_benchmarks
 from .report import markdown_report
 from .results import append_jsonl, summarize, write_json
 from .runner import runner_for
-from .site import generate_site
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
@@ -59,6 +58,8 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 
 def _cmd_site(args: argparse.Namespace) -> int:
+    from web.generate import generate_site
+
     generate_site(args.results, args.output)
     print(f"Wrote site to {args.output}")
     return 0

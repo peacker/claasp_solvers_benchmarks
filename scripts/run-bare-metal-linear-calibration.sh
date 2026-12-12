@@ -29,5 +29,5 @@ if (progress["state"], progress["completed"], progress["total"]) != ("finished",
 PY
 
 cd "$repo"
-python3 -m claasp_bench.bare_metal benchmarks/linear-calibration --root "$staged" --output "$output" --dry-run
-python3 -m claasp_bench.bare_metal benchmarks/linear-calibration --root "$staged" --output "$output"
+python3 -m scripts.claasp_bench.bare_metal benchmarks/linear-calibration --root "$staged" --output "$output" --dry-run
+python3 -m scripts.claasp_bench.bare_metal benchmarks/linear-calibration --root "$staged" --output "$output"

@@ -1,12 +1,10 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
-results/
+/_build/
+/_site/
 docker-results/
 *_sat_input.cnf
 *.lp
 *.log
-docs/results.json
-docs/summary.json
-docs/taxonomy.json
 claasp/

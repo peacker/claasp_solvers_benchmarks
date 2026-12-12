@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from claasp_bench.cli import main
-from claasp_bench.loader import BENCHMARK_FILE_NAME_RE, check_file_names, load_benchmarks
-from claasp_bench.results import load_result_records
-from claasp_bench.taxonomy import PRIMITIVES, TAXONOMY
+from scripts.claasp_bench.cli import main
+from scripts.claasp_bench.loader import BENCHMARK_FILE_NAME_RE, check_file_names, load_benchmarks
+from scripts.claasp_bench.results import load_result_records
+from schemas.taxonomy import PRIMITIVES, TAXONOMY
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,7 +72,7 @@ class ClaaspBenchTests(unittest.TestCase):
                 self.assertIsNone(BENCHMARK_FILE_NAME_RE.match(name), f"Should not match: {name}")
 
     def test_fixture_manifests_cover_representative_taxonomy(self) -> None:
-        benchmarks = load_benchmarks(ROOT / "benchmarks" / "fixtures")
+        benchmarks = load_benchmarks(ROOT / "tests" / "fixtures")
         self.assertGreaterEqual(len(benchmarks), 4)
         families = {benchmark.primitive_family for benchmark in benchmarks}
         goals = {benchmark.goal for benchmark in benchmarks}
@@ -117,7 +117,7 @@ class ClaaspBenchTests(unittest.TestCase):
                     self.assertIn(fam, TAXONOMY["solver_family"])
 
     def test_socket_budget_balancing_keeps_paired_configurations_together(self) -> None:
-        from claasp_bench.socket_qualification import distribute_by_budget
+        from scripts.claasp_bench.socket_qualification import distribute_by_budget
 
         jobs = [
             {"id": "a", "seed": 1, "seconds": 300},
@@ -131,7 +131,7 @@ class ClaaspBenchTests(unittest.TestCase):
         self.assertEqual(max(budgets), 720 * 6)
 
     def test_solver_configurations_hold_trial_limits_fixed(self) -> None:
-        from claasp_bench.solver_config import parse_solver_configurations
+        from scripts.claasp_bench.solver_config import parse_solver_configurations
 
         raw = {"gurobi": [{"name": "default"}, {"name": "proof", "options": {"MIPFocus": 2, "Cuts": 2}}]}
         default, proof = parse_solver_configurations(raw, ["gurobi"])["gurobi"]
@@ -143,7 +143,7 @@ class ClaaspBenchTests(unittest.TestCase):
             parse_solver_configurations({"gurobi": [{"name": "proof"}, {"name": "proof"}]}, ["gurobi"])
 
     def test_peak_memory_distinguishes_native_and_portfolio_measurements(self) -> None:
-        from claasp_bench.peak_memory import collect_peak_memory
+        from scripts.claasp_bench.peak_memory import collect_peak_memory
 
         with tempfile.TemporaryDirectory() as tmp:
             trial = Path(tmp)
@@ -160,8 +160,8 @@ class ClaaspBenchTests(unittest.TestCase):
             self.assertEqual(collect_peak_memory(trial, "kissat", 4), {})
 
     def test_native_name_keeps_campaign_and_stable_id(self) -> None:
-        from claasp_bench.metadata import BARE_METAL_PLATFORM, annotate_bare_metal
-        from claasp_bench import worker
+        from scripts.claasp_bench.metadata import BARE_METAL_PLATFORM, annotate_bare_metal
+        from scripts.claasp_bench import worker
 
         self.assertTrue(callable(worker.run_worker))
         record = {
@@ -199,7 +199,7 @@ class ClaaspBenchTests(unittest.TestCase):
             report_path = tmp_path / "report.md"
 
             self.assertEqual(
-                main(["run", str(ROOT / "benchmarks" / "fixtures"), "--output", str(results_dir), "--runner", "synthetic"]),
+                main(["run", str(ROOT / "tests" / "fixtures"), "--output", str(results_dir), "--runner", "synthetic"]),
                 0,
             )
             records = load_result_records(results_dir)

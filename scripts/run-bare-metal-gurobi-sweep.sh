@@ -30,4 +30,4 @@ printf 'Current campaign completed at %s\n' "$(date -u -Is)"
 
 export PYTHONPATH="$repo:$batch/src:$suite:$suite/solvers/python:$suite/solvers/pilot-python"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
-python3 -m claasp_bench.gurobi_sweep "$base" "$repo/published-results" "$batch" "$output" --qualify-parallel
+python3 -m scripts.claasp_bench.gurobi_sweep "$base" "$repo/results/verified" "$batch" "$output" --qualify-parallel

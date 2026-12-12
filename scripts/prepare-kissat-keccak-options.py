@@ -13,7 +13,8 @@ from claasp.primitives import Keccak
 from claasp.representations.constraints.sat.exporters import DimacsExporter
 from claasp.representations.constraints.sat.trails import WordXorLinearSATModel
 
-from claasp_bench.option_screen import sha256_file, write_json
+from scripts.claasp_bench.capsule import stage_runtime
+from scripts.claasp_bench.option_screen import sha256_file, write_json
 
 CAMPAIGN = "kissat_keccak_options"
 THRESHOLDS = (12, 14, 16, 18, 20, 22)
@@ -26,8 +27,7 @@ def prepare(root, screen, timer, previous):
     binaries.mkdir()
     shutil.copy2(screen / "kissat" / "bin" / "kissat", binaries / "kissat")
     shutil.copy2(timer, binaries / "gnu-time")
-    shutil.copytree(REPO / "claasp_bench", root / "claasp_bench",
-                    ignore=shutil.ignore_patterns("__pycache__"))
+    stage_runtime(REPO, root)
     shutil.copy2(REPO / "scripts/run-option-screen.sh", root)
     manifests = REPO / "benchmarks" / "kissat-keccak-options"
     manifests.mkdir(exist_ok=True)

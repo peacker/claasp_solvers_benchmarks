@@ -18,7 +18,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
-from .schema import benchmark_from_dict
+from schemas.schema import benchmark_from_dict
 from .metadata import machine_metadata
 from .runner import _base_result, maxrss_to_mb
 
@@ -1141,7 +1141,7 @@ def _run_solver_task(benchmark: Any, solver_name: str, solver_family: str | None
 def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     if len(args) != 1:
-        print("usage: python -m claasp_bench.worker /bench/benchmark.json", file=sys.stderr)
+        print("usage: python -m scripts.claasp_bench.worker /bench/benchmark.json", file=sys.stderr)
         return 2
     manifest_path = Path(args[0])
     return run_worker(manifest_path, manifest_path.with_name("result.json"))

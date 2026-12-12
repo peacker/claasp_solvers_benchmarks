@@ -10,8 +10,8 @@ import sys
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from claasp_bench.maxsat import write_wcnf
-from claasp_bench.option_screen import cases_suffix, sha256_file, write_json
+from scripts.claasp_bench.maxsat import write_wcnf
+from scripts.claasp_bench.option_screen import cases_suffix, sha256_file, write_json
 
 KISSAT_COMMIT = "8af8e56f174b778aef3aa45af9f739b2a5f492c2"
 

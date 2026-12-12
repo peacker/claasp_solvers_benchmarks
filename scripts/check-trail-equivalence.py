@@ -9,11 +9,14 @@ import re
 from shutil import copyfile
 import signal
 import subprocess
+import sys
 from time import monotonic
 
-from claasp_bench.linear_calibration import build_relation, check_assignment
-from claasp_bench.loader import load_benchmarks
-from claasp_bench.results import write_json
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scripts.claasp_bench.linear_calibration import build_relation, check_assignment
+from scripts.claasp_bench.loader import load_benchmarks
+from scripts.claasp_bench.results import write_json
 
 
 SMT_VALUE = re.compile(r"\(define-fun\s+(\w+)\s*\(\)\s*Bool\s+(true|false)\s*\)")

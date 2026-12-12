@@ -13,12 +13,12 @@ import sys
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from claasp_bench.metadata import CONTAINER_PLATFORM
-from claasp_bench.option_screen import (
+from scripts.claasp_bench.metadata import CONTAINER_PLATFORM
+from scripts.claasp_bench.option_screen import (
     OPTIONS, SEEDS, cases_suffix, collect_answer, sha256_file, solver_command, trial_blocks,
 )
-from claasp_bench.results import load_result_records
-from claasp_bench.schema import validate_result
+from scripts.claasp_bench.results import load_result_records
+from schemas.schema import validate_result
 
 STATUS = {"optimal": "optimum", "feasible": "sat"}
 VERSIONS = {"kissat": "4.0.4", "open-wbo": "MaxSAT Evaluation 2026"}
@@ -151,7 +151,7 @@ if __name__ == "__main__":
                         help="Import a completed solver panel. By default, import both.")
     args = parser.parse_args()
     reference = defaultdict(list)
-    for row in load_result_records(REPO / "published-results"):
+    for row in load_result_records(REPO / "results/verified"):
         if row["execution"]["runner"] == "bare_metal":
             reference[row["benchmark_id"]].append(row)
     rows = [row for solver in dict.fromkeys(args.solver or VERSIONS) for row in audit(args.runs / solver,

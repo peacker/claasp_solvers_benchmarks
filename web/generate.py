@@ -6,8 +6,8 @@ import json
 import time
 from pathlib import Path
 
-from .results import load_result_records, summarize, write_json
-from .taxonomy import TAXONOMY
+from schemas.taxonomy import TAXONOMY
+from scripts.claasp_bench.results import load_result_records, summarize, write_json
 
 
 HTML = """<!doctype html>
