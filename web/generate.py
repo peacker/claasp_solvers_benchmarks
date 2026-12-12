@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from schemas.taxonomy import TAXONOMY
-from scripts.claasp_bench.results import load_result_records, summarize, write_json
+from scripts.claasp_bench.results import load_result_records, reported_values, summarize, write_json
 
 
 HTML = """<!doctype html>
@@ -571,6 +571,9 @@ const columnDescriptions = {
   cores: "Actual thread count observed via /proc during the solver run (observed_threads). Falls back to configured num_threads or usable_cpu_count when not available.",
   build: "Model building time reported by CLAASP, when available.",
   solve: "Solver time reported by CLAASP, when available.",
+  first_solution: "Recorded time to the first solution.",
+  peak_memory: "Recorded peak memory, with the measurement scope and unit.",
+  input_sha256: "Checksum of the recorded solver input.",
   wall: "End-to-end wall-clock time measured by the benchmark runner.",
   memory: "Memory in MB as reported by the archived runner or solver.",
   process_rss: "Peak resident set size of one solver process, including its threads. Measured by GNU time.",
@@ -615,12 +618,10 @@ const runColumns = [
   ["goal", "Task", record => record.goal],
   ["version", "CLAASP Version", claaspVersion],
   ["revision", "CLAASP Revision", claaspRevision],
-  ["objective", "Objective", record => {
-    if (record.goal === "decide_weight_threshold" && record.analysis === "linear") return null;
-    return record.verification?.witness?.objective;
-  }],
-  ["bound", "Lower Bound", record => record.verification?.lower_bound],
-  ["proof", "Proof Time", record => fmtSeconds(record.timing.proof_time_seconds)],
+  ["objective", "Objective", record => record.reported_values.objective],
+  ["bound", "Lower Bound", record => record.reported_values.lower_bound],
+  ["proof", "Proof Time", record => fmtSeconds(record.reported_values.proof_time_seconds)],
+  ["first_solution", "First Solution", record => fmtSeconds(record.reported_values.time_to_first_solution_seconds)],
   ["affinity", "CPU Affinity", record => record.execution.affinity],
   ["analysis", "Analysis", record => record.analysis],
   ["model", "Model", record => record.model_family],
@@ -643,18 +644,20 @@ const runColumns = [
     if (n !== null && n !== undefined) {
       return usable !== null && usable !== undefined && usable !== n ? `${n} (avail: ${usable})` : String(n);
     }
-    return usable !== null && usable !== undefined ? String(usable) : "NA";
+    return usable !== null && usable !== undefined ? String(usable) : "Not recorded";
   }],
-  ["build", "Build", record => fmtSeconds(record.timing.build_time_seconds)],
-  ["solve", "Solve", record => fmtSeconds(record.timing.solve_time_seconds)],
-  ["wall", "Wall", record => fmtSeconds(record.timing.wall_time_seconds)],
+  ["build", "Build", record => fmtSeconds(record.reported_values.build_time_seconds)],
+  ["solve", "Solve", record => fmtSeconds(record.reported_values.solve_time_seconds)],
+  ["wall", "Wall", record => fmtSeconds(record.reported_values.wall_time_seconds)],
+  ["peak_memory", "Peak Memory", record => fmtPeakMemory(record.reported_values)],
   ["process_rss", "Process peak RSS", record => fmtRSS(record.resources?.process_peak_rss_kib)],
   ["portfolio_rss", "Sampled portfolio peak RSS", record => fmtRSS(record.resources?.portfolio_sampled_peak_rss_kib)],
   ["memory", "Legacy memory", record => fmtMemory(record.resources?.peak_memory_mb)],
   ["model_size", "Model Size", record => modelSize(record)],
   ["claasp_output", "CLAASP Output", record => fmtValue(record.claasp_output || {})],
   ["solver_output", "Solver Output", record => fmtValue(record.solver_output || {})],
-  ["error", "Error", record => record.error],
+  ["input_sha256", "Input SHA-256", record => record.reported_values.input_sha256],
+  ["error", "Error", record => record.reported_values.error],
   ["availability", "Availability", record => record.availability],
   ["artifacts", "Artifacts", record => fmtValue(record.artifacts || {})],
 ];
@@ -662,7 +665,7 @@ let allResults = [];
 let taxonomy = {};
 const presets = {
   Default: ["date", "case", "goal", "solver", "status", "cores", "wall", "objective", "reproduce"],
-  Timing: ["case", "solver", "status", "cores", "wall", "solve", "proof", "objective", "bound", "process_rss", "portfolio_rss"],
+  Timing: ["case", "solver", "status", "cores", "wall", "solve", "first_solution", "proof", "objective", "bound", "peak_memory"],
   Provenance: ["date", "tier", "campaign", "benchmark", "architecture", "version", "revision"],
 };
 let visibleColumns = new Set(presets.Default);
@@ -687,20 +690,20 @@ function escapeHtml(value) {
 }
 
 function fmtValue(value) {
-  if (value === null || value === undefined || value === "") return "NA";
+  if (value === null || value === undefined || value === "") return "Not recorded";
   if (typeof value === "boolean") return value ? "true" : "false";
   if (typeof value === "number") return Number.isInteger(value) ? String(value) : value.toFixed(3);
   if (Array.isArray(value)) return `[${value.map(fmtValue).join(", ")}]`;
   if (typeof value === "object") {
     const entries = Object.entries(value).filter(([, item]) => item !== null && item !== undefined);
-    if (!entries.length) return "NA";
+    if (!entries.length) return "Not recorded";
     return entries.sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${key}=${fmtValue(item)}`).join(", ");
   }
   return String(value);
 }
 
 function fmtSeconds(value) {
-  return value === null || value === undefined ? "NA" : `${Number(value).toFixed(3)}s`;
+  return Number.isFinite(value) ? `${value.toFixed(3)}s` : fmtValue(value);
 }
 
 function fmtDate(iso) {
@@ -708,11 +711,18 @@ function fmtDate(iso) {
 }
 
 function fmtMemory(value) {
-  return value === null || value === undefined ? "NA" : `${Number(value).toFixed(1)} MB`;
+  return Number.isFinite(value) ? `${value.toFixed(1)} MB` : fmtValue(value);
 }
 
 function fmtRSS(kib) {
-  return Number.isFinite(kib) ? `${(kib / 1024).toFixed(1)} MiB` : "NA";
+  return Number.isFinite(kib) ? `${(kib / 1024).toFixed(1)} MiB` : fmtValue(kib);
+}
+
+function fmtPeakMemory(values) {
+  const peak = values.peak_memory;
+  if (!Number.isFinite(peak)) return fmtValue(peak);
+  const amount = values.memory_unit === "KiB" ? fmtRSS(peak) : fmtMemory(peak);
+  return `${amount} (${values.memory_kind})`;
 }
 
 function durationBucket(value) {
@@ -795,7 +805,7 @@ function claaspRevision(record) {
 
 function claaspMethod(record) {
   const method = record.execution.claasp_method || (record.claasp_output || {}).method_name;
-  return method ? String(method).split(".").pop() : "NA";
+  return method ? String(method).split(".").pop() : "Not recorded";
 }
 
 function median(values) {
@@ -1245,12 +1255,15 @@ function render() {
   `).join("");
   rows.onclick = event => {
     const button = event.target.closest("button[data-reproduce]");
-    if (button) showReproduction(ordered[Number(button.dataset.reproduce)].reproduction);
+    if (button) {
+      const record = ordered[Number(button.dataset.reproduce)];
+      showReproduction(record.reproduction, record.reported_values.input_sha256);
+    }
   };
   bindCellTooltips();
 }
 
-function showReproduction(recipe) {
+function showReproduction(recipe, inputDigest) {
   const links = document.getElementById("reproduce-links");
   links.replaceChildren();
   for (const [name, url] of [["Campaign", recipe.campaign_url], ["Case", recipe.case_url],
@@ -1276,7 +1289,7 @@ function showReproduction(recipe) {
       ...(recipe.recorded_solver_options ? ["Recorded options: " + JSON.stringify(recipe.recorded_solver_options)] : []),
     ]),
     "",
-    ...(recipe.input_sha256 ? ["Input SHA-256: " + recipe.input_sha256] : []),
+    "Input SHA-256: " + inputDigest,
     ...(recipe.solver_sha256 ? ["Solver SHA-256: " + recipe.solver_sha256] :
       recipe.solver_build ? ["Solver build: " + recipe.solver_build] : []),
     ...(recipe.timer_sha256 ? ["Timer SHA-256: " + recipe.timer_sha256] : []),
@@ -1291,7 +1304,7 @@ function exportCsv(tableName) {
     const active = runColumns.filter(([id]) => visibleColumns.has(id));
     headers = active.map(([, label]) => label);
     rows = sortedRunData(records).map(record =>
-      active.map(([, , getter]) => String(getter(record) ?? ""))
+      active.map(([, , getter]) => String(getter(record) ?? "Not recorded"))
     );
   } else {
     headers = summaryColumns.map(([, label]) => label);
@@ -1370,7 +1383,7 @@ def generate_site(results_dir: Path, output_dir: Path) -> None:
     records = load_result_records(results_dir)
     asset_version = str(int(time.time()))
     output_dir.mkdir(parents=True, exist_ok=True)
-    write_json(output_dir / "results.json", records)
+    write_json(output_dir / "results.json", [{**record, "reported_values": reported_values(record)} for record in records])
     write_json(output_dir / "summary.json", summarize(records))
     write_json(output_dir / "taxonomy.json", TAXONOMY)
     (output_dir / "index.html").write_text(HTML.replace("__ASSET_VERSION__", asset_version), encoding="utf-8")

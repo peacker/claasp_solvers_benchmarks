@@ -432,6 +432,12 @@ legacy CLAASP v3.2.0 Docker runs.
 Open **Guide** for a short introduction to the filters, comparison plots, and
 database export.
 
+The full database and its CSV export label unavailable measurements
+**Not recorded** and fields that do not apply to a trial **Not applicable**.
+The **Peak Memory** column combines the available memory fields and identifies
+whether the figure comes from a process, a sampled portfolio, or a legacy
+measurement. The original records retain their source fields.
+
 The **Dashboard** supports minimum trail weight, minimum active S-box count,
 weight-threshold decisions, and archived trail searches and fixed-weight
 enumeration. Each task has two table-free views.
