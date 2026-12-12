@@ -7,6 +7,7 @@ from pathlib import Path
 from shlex import join
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 import uuid
 
@@ -34,17 +35,19 @@ def revision(root):
 
 def generate_input(case, spec, solver, destination):
     model, relation = build_relation(case.parameters, case.analysis)
-    cnf = destination if solver == "kissat" else destination.with_suffix(".cnf")
-    with cnf.open("w") as stream:
-        print("p cnf", len(relation.variables), len(relation.assertions), file=stream)
-        for clause in relation.assertions:
-            print(*clause, 0, file=stream)
-    if solver == "open-wbo":
-        if model._probability_bits or not model._weight_names:
-            raise ValueError("MaxSAT route requires an exact integral Boolean objective")
-        positions = {name: i for i, name in enumerate(relation.variables, 1)}
-        write_wcnf(cnf, [positions[name] for name in model._weight_names], destination)
-        cnf.unlink()
+    if destination.exists():
+        raise ValueError(f"output already exists: {destination}")
+    with TemporaryDirectory() as tmp:
+        cnf = destination if solver == "kissat" else Path(tmp) / "model.cnf"
+        with cnf.open("x") as stream:
+            print("p cnf", len(relation.variables), len(relation.assertions), file=stream)
+            for clause in relation.assertions:
+                print(*clause, 0, file=stream)
+        if solver == "open-wbo":
+            if model._probability_bits or not model._weight_names:
+                raise ValueError("MaxSAT route requires an exact integral Boolean objective")
+            positions = {name: i for i, name in enumerate(relation.variables, 1)}
+            write_wcnf(cnf, [positions[name] for name in model._weight_names], destination)
     digest = sha256_file(destination)
     expected = spec.get("input_sha256")
     if isinstance(expected, dict):
