@@ -11,6 +11,7 @@ import sys
 from threading import Barrier
 import time
 
+from .known_answer import KnownAnswer
 from .option_screen import OPTIONS, collect_answer, now, solver_command, write_json
 from .socket_qualification import MEDIAN_TOLERANCE, TRIAL_TOLERANCE
 
@@ -158,6 +159,7 @@ def portfolio(solver, binary, source, config, seed, cpus, seconds, directory, pa
 
 def qualify(root, solver, binary, source, settings, cpus, companion):
     directory = root / "qualification"
+    expected = KnownAnswer(settings["expected_status"], settings["objective"])
     rows = []
     for repeat, seed in enumerate(settings["seeds"], 1):
         def run(name, lane, barrier=None):
@@ -180,7 +182,7 @@ def qualify(root, solver, binary, source, settings, cpus, companion):
             solo, _ = run("socket1-solo", cpus)
         span = pair["wall_seconds"]
         overlap = max(0, min(start + span, load_start + load["wall_seconds"]) - max(start, load_start)) / span
-        good = all(row["status"] == settings["expected_status"] and row["objective"] == settings["objective"]
+        good = all(expected.matches(row["status"], row["objective"])
                    and row["wall_seconds"] >= 1 for row in (solo, pair, solo_load, load))
         ratio = span / solo["wall_seconds"]
         companion_ratio = load["wall_seconds"] / solo_load["wall_seconds"]

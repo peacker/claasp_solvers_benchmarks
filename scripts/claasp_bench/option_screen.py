@@ -1,14 +1,25 @@
-"""Shared solver commands, witness checks, and timing for option studies."""
+"""Solver inputs, commands, and answer checks for Boolean solver configurations."""
 
 from datetime import datetime, timezone
+from functools import partial
 from hashlib import sha256
 import json
 import os
+from pathlib import Path
 import random
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 
-from .maxsat import read_answer
+from .known_answer import KnownAnswer
+from .linear_calibration import build_relation, speck_suite_models
+from .maxsat import read_answer, write_wcnf
+from .native_inputs import at_most
+
+ROUTES = {
+    "kissat": ("decide_weight_threshold", "SAT"),
+    "open-wbo": ("minimize_trail_weight", "MAXSAT"),
+}
 
 OPTIONS = {
     "kissat": {
@@ -25,6 +36,99 @@ OPTIONS = {
     },
 }
 SEEDS = (1, 33, 65)
+
+
+def generate_input(case, spec, solver, destination):
+    if destination.exists():
+        raise ValueError(f"output already exists: {destination}")
+    with TemporaryDirectory() as tmp:
+        cnf = destination if solver == "kissat" else Path(tmp) / "model.cnf"
+        parameters = case.parameters
+        if parameters.get("variant") == "keccak800":
+            from claasp.primitives import Keccak
+            from claasp.representations.constraints.sat.exporters import DimacsExporter
+            from claasp.representations.constraints.sat.trails import WordXorLinearSATModel
+
+            model = WordXorLinearSATModel(Keccak(parameters["number_of_rounds"], 32),
+                                          nonzero_input="plaintext", maximum_weight=parameters["weight_limit"])
+            text = DimacsExporter().export(model.cnf_formula(), include_variable_map=False)
+            with cnf.open("x", encoding="ascii") as stream:
+                stream.write(text)
+        else:
+            count, clauses, weights = boolean_relation(case, spec)
+            with cnf.open("x") as stream:
+                print("p cnf", count, len(clauses), file=stream)
+                for clause in clauses:
+                    print(*clause, 0, file=stream)
+            if solver == "open-wbo":
+                if not weights:
+                    raise ValueError("MaxSAT route requires an exact integral Boolean objective")
+                write_wcnf(cnf, weights, destination)
+    digest = sha256_file(destination)
+    expected = spec.get("input_sha256")
+    if isinstance(expected, dict):
+        expected = expected.get("model." + cases_suffix(solver))
+    if expected and digest != expected:
+        raise ValueError(f"{case.id}: generated solver input differs from the frozen hash")
+    return digest
+
+
+def boolean_relation(case, spec):
+    parameters = case.parameters
+    if spec.get("input_encoding") == "speck-suite-cnf":
+        formula, lp = speck_suite_models(parameters["number_of_rounds"], parameters["fixed_input_differences"])
+        objective = dict(lp.objective.terms)
+        if not objective or set(objective.values()) != {1}:
+            raise ValueError("SPECK suite requires a unit-weight objective")
+        weights = [i for i, name in enumerate(formula.variables, 1) if name in objective]
+        if len(weights) != len(objective):
+            raise ValueError("SPECK objective variables are missing from the CNF")
+        if "weight_limit" in parameters:
+            count, extra = at_most(weights, parameters["weight_limit"], formula.variable_count)
+            return count, (*formula.clauses, *extra), weights
+        return formula.variable_count, formula.clauses, weights
+
+    model, relation = build_relation(parameters, case.analysis)
+    weights = []
+    if not model._probability_bits and model._weight_names:
+        positions = {name: i for i, name in enumerate(relation.variables, 1)}
+        weights = [positions[name] for name in model._weight_names]
+    return len(relation.variables), relation.assertions, weights
+
+
+def unavailable(trial, case, binary):
+    solver = trial["solver"]
+    engine = solver["engine"]
+    if engine not in ROUTES:
+        return "solver has no declarative adapter"
+    if solver["configuration"] not in OPTIONS[engine]:
+        return "configuration has no declarative adapter"
+    variant = case.parameters.get("variant")
+    supported_relation = variant in {"present-80", "simon-32-64", "des", "ascon"} or (
+        (variant == "speck-32-64" and case.analysis == "differential")
+        or (variant == "keccak800" and case.analysis == "linear" and engine == "kissat")
+    )
+    if case.goal != ROUTES[engine][0] or case.analysis not in {"linear", "differential"} or not supported_relation:
+        return "case relation or task has no adapter for this solver"
+    if trial["cores"] != 1 and "portfolio" not in trial:
+        return "this adapter requires a one-core budget or a qualified portfolio"
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        return "requested solver executable is unavailable"
+    return None
+
+
+def verify_build(engine, binary, build):
+    digest = sha256_file(binary)
+    if len(build) == 64:
+        if digest != build:
+            raise ValueError(f"{engine}: executable hash differs from manifest")
+    elif engine == "kissat":
+        reported = subprocess.check_output([str(binary), "--id"], text=True, timeout=5).strip()
+        if reported != build:
+            raise ValueError(f"{engine}: source revision differs from manifest")
+    else:
+        raise ValueError(f"{engine}: this adapter requires an executable SHA-256")
+    return digest
 
 
 def sha256_file(path):
@@ -149,22 +253,26 @@ def run_trial(solver, command, source, destination, seconds, timer):
     }
 
 
-def control(root, solver, binary, timer, configurations):
+def run_control(solver, command, source, directory, timer):
+    row = run_trial(solver, command, source, directory, 10, timer)
+    return row, row["objective"]
+
+
+def known_answer_controls(root, solver, binary, timer, configurations):
     cases = {
-        "kissat": [("sat", "p cnf 1 1\n1 0\n"), ("unsat", "p cnf 1 2\n1 0\n-1 0\n")],
-        "open-wbo": [("optimal", "p wcnf 1 2 3\n3 1 0\n2 -1 0\n")],
+        "kissat": [
+            (KnownAnswer("sat"), "p cnf 1 1\n1 0\n"),
+            (KnownAnswer("unsat"), "p cnf 1 2\n1 0\n-1 0\n"),
+        ],
+        "open-wbo": [(KnownAnswer("optimal", 2), "p wcnf 1 2 3\n3 1 0\n2 -1 0\n")],
     }
-    checks = []
     for expected, contents in cases[solver]:
-        source = root / f"control-{expected}.{cases_suffix(solver)}"
+        source = root / f"control-{expected.status}.{cases_suffix(solver)}"
         source.write_text(contents)
         for name, options in configurations.items():
             command = solver_command(solver, binary, options, 1, source)
-            result = run_trial(solver, command, source, root / "control" / expected / name, 10, timer)
-            if result["status"] != expected or (expected == "optimal" and result["objective"] != 2):
-                raise ValueError(f"control failed for {solver}/{name}: {result}")
-            checks.append(result)
-    write_json(root / "control-results.json", checks)
+            directory = root / "control" / expected.status / name
+            yield f"{solver}/{name}", expected, partial(run_control, solver, command, source, directory, timer)
 
 
 def cases_suffix(solver):
