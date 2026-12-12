@@ -323,8 +323,9 @@ def save_trial_result(output, row):
 
 
 def execute_trials(args, spec, selected, execute, manifest_path, ref, *, started=None, progress=None,
-                   save_result=save_trial_result):
+                   save_result=None):
     """Schedule, execute, and record trials independently of their origin."""
+    save_result = save_trial_result if save_result is None else save_result
     schedule = spec.get("schedule")
     matched = schedule is not None and args.trial is None
     budget = schedule.get("budget_seconds") if matched else None
@@ -352,10 +353,6 @@ def execute_trials(args, spec, selected, execute, manifest_path, ref, *, started
         write_json(args.output / "checkpoint.json", progress)
 
 
-def save_craft_replay(output, row):
-    write_json(output / "replay.json", row)
-
-
 def run(args):
     path = args.path
     spec, trials, archive = plan_campaign(path)
@@ -367,8 +364,7 @@ def run(args):
             raise ValueError("select an archived trial slot and its recorded server profile")
         args.output = args.output.resolve()
         args.output.mkdir(parents=True)
-        execute = archive_replay.archived_executor(REPO, args, spec, archive, add_claasp)
-        recorder = save_craft_replay if spec["archive"]["protocol"] == "craft08" else save_trial_result
+        execute, recorder = archive_replay.archived_executor(REPO, args, spec, archive, add_claasp)
         execute_trials(args, spec, selected, execute, manifest_path, ref, save_result=recorder)
         return
     if args.claasp_source is None or args.bin_dir is None or getattr(args, "prepare_only", False) or getattr(args, "legacy_image", None):

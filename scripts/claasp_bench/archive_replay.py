@@ -15,6 +15,7 @@ from schemas.schema import benchmark_from_dict, validate_result
 
 from .metadata import BARE_METAL_RUNNER
 from .option_screen import sha256_file
+from .results import write_json
 
 ARCHIVE_SERVERS = {"claasp-v32": "legacy-docker", "bare-metal": "private-epyc-bare-metal",
                    "craft08": "private-epyc-bare-metal"}
@@ -311,8 +312,12 @@ def replay_native(args, description, row, case, root, source, protocol):
     return trial(case, engine, root, args.output / "runs", description["claasp_revision"], repeat, cpu=affinity[0])
 
 
+def save_craft_replay(output, row):
+    write_json(output / "replay.json", row)
+
+
 def archived_executor(repo, args, spec, grid, add_claasp):
-    """Prepare the adapter for the archive's original solver environment."""
+    """Prepare the archive's solver adapter and any historical output format."""
     protocol = spec["archive"]["protocol"]
     if protocol == "claasp-v32":
         if args.prepare_only:
@@ -338,4 +343,4 @@ def archived_executor(repo, args, spec, grid, add_claasp):
             result = replay_native(args, trial, row, case, root, source, protocol)
         return {**result, "replay_of": trial["slot_id"]}
 
-    return execute
+    return execute, save_craft_replay if protocol == "craft08" else None
