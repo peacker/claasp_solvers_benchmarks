@@ -35,8 +35,8 @@ with their verification scope.
 
 Use `scripts/prepare-balanced-paper-pilot.py` on the prior staged
 CLAASP inputs to produce the model plan. Stage the binary and Python
-dependencies and `scripts/run-epyc-campaign.sh` in the campaign directory.
-Launch with `./run-epyc-campaign.sh balanced-paper HOST_SLOT`, using the
+dependencies and `scripts/run-campaign.sh` in the campaign directory.
+Launch with `./run-campaign.sh balanced-paper HOST_SLOT`, using the
 host slot (1 or 3) declared in the plan.
 The staged runtime includes `scripts/claasp_bench/`, `scripts/__init__.py`,
 and `schemas/` at the same paths relative to the campaign directory.
