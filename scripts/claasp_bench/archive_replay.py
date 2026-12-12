@@ -164,7 +164,7 @@ def solver_digest(spec, row):
 
 
 def recipe(spec, manifest, path, row, slot, ref, repo_url):
-    from .campaign import CLI
+    from scripts.run_campaign import CLI
 
     archive = spec["archive"]
     legacy = archive["protocol"] == "claasp-v32"
@@ -289,9 +289,7 @@ def replay_native(args, row, case, root, source, protocol, expected):
     return trial(case, engine, root, args.output / "runs", row["claasp"]["revision"], repeat, cpu=affinity[0])
 
 
-def run_archived(repo, args, spec, grid):
-    from .campaign import add_claasp
-
+def run_archived(repo, args, spec, grid, add_claasp):
     if args.server != spec["servers"][0] or args.trial not in grid:
         raise ValueError("select an archived trial slot and its recorded server profile")
     path, row = grid[args.trial]

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from schemas.campaign import expand_campaign
 from scripts.claasp_bench.archive_replay import load_archive
-from scripts.claasp_bench.campaign import approved_blocks, recipe, trial_blocks
+from scripts.run_campaign import approved_blocks, recipe, trial_blocks
 from scripts.claasp_bench.loader import load_benchmarks
 from scripts.claasp_bench.socket_option_portfolio import qualification_report
 
@@ -87,7 +87,7 @@ class CampaignTests(unittest.TestCase):
     def test_budget_stops_without_starting_a_partial_block(self):
         block = [{"timeout_seconds": 300}] * 3
         progress = {"termination": "all_trials"}
-        with patch("scripts.claasp_bench.campaign.time.monotonic", side_effect=[0, 100]):
+        with patch("scripts.run_campaign.time.monotonic", side_effect=[0, 100]):
             selected = list(approved_blocks([block, block], 1000, 0, progress))
         self.assertEqual(selected, block)
         self.assertEqual(progress["termination"], "campaign_budget")

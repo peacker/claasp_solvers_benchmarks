@@ -15,6 +15,7 @@ import time
 
 from .linear_calibration import export_case, speck_suite_models, verify_lowering
 from .maxsat import read_answer, write_wcnf
+from .native_inputs import at_most
 from .metadata import CONTAINER_PLATFORM, machine_metadata
 from .option_screen import now, sha256_file, verify_witness, write_json
 
@@ -42,8 +43,6 @@ def objective(literals, weights):
 
 
 def render_threshold(source, destination, limit, weights):
-    from .campaign import at_most
-
     with source.open() as original, destination.open("w") as target:
         _, _, variables, clauses = next(original).split()
         count, extra = at_most(list(weights.elements()), limit, int(variables))
