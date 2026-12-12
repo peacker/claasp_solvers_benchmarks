@@ -48,7 +48,7 @@ registered. The runner verifies the MiniZinc backend versions. The archived
 trials identify those backend versions rather than their executable hashes.
 
 ```sh
-scripts/run-campaign.sh matrix MANIFEST --server private-epyc --cpu 20 \
+python3 -u scripts/run_campaign.py run MANIFEST --server private-epyc --cpu 20 \
   --claasp-source CLAASP_CHECKOUT --bin-dir BIN_DIR --output OUTPUT
 ```
 

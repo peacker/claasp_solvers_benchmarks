@@ -44,7 +44,7 @@ jobs:
           fi
           if [[ ! -s _build/campaign-paths ]]; then exit 0; fi
           while IFS= read -r -d '' manifest; do
-            python3 -m scripts.claasp_bench.campaign preview "$manifest" > /dev/null
+            python3 -u scripts/run_campaign.py preview "$manifest" > /dev/null
           done < _build/campaign-paths
           git init -q _build/kissat
           git -C _build/kissat fetch --depth 1 https://github.com/arminbiere/kissat.git "$KISSAT_REVISION"
@@ -75,7 +75,7 @@ jobs:
               git -C "$claasp" checkout --detach FETCH_HEAD
             fi
             output="_build/campaign-runs/$id"
-            scripts/run-campaign.sh matrix "$manifest" --server github-hosted-linux \
+            python3 -u scripts/run_campaign.py run "$manifest" --server github-hosted-linux \
               --claasp-source "$claasp" --bin-dir _build/campaign-bin --output "$output" \
               --run-id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             cp "$output/results.jsonl" "_build/campaign-artifacts/$id-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.jsonl"

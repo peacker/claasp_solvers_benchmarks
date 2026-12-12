@@ -7,7 +7,7 @@ scheduling benchmarks. A replay writes separate output for one selected
 slot. It does not modify the archived measurement.
 
 Use **Full Database → Reproduce** for the pinned checkout, slot, and
-commands. Use `python3 -m scripts.claasp_bench.campaign preview MANIFEST`
+commands. Use `python3 -u scripts/run_campaign.py preview MANIFEST`
 to list the slots without running any solvers.
 
 ## CLAASP v5 on bare metal

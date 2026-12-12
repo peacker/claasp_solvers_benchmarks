@@ -31,7 +31,7 @@ binary directory, with the timer named `gnu-time`. Use a Linux x86-64 host
 and a fresh output directory.
 
 ```sh
-scripts/run-campaign.sh matrix MANIFEST --server private-epyc \
+python3 -u scripts/run_campaign.py run MANIFEST --server private-epyc \
   --cpu CPU --claasp-source CLAASP_CHECKOUT --bin-dir BIN_DIR --output OUTPUT
 ```
 
@@ -142,7 +142,7 @@ selects socket-1 cores and the distinct socket-0 companion from the allowed
 CPU topology.
 
 ```sh
-scripts/run-campaign.sh matrix MANIFEST --server private-epyc \
+python3 -u scripts/run_campaign.py run MANIFEST --server private-epyc \
   --claasp-source CLAASP_CHECKOUT --bin-dir BIN_DIR --output OUTPUT
 ```
 

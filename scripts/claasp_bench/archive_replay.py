@@ -164,12 +164,13 @@ def solver_digest(spec, row):
 
 
 def recipe(spec, manifest, path, row, slot, ref, repo_url):
+    from .campaign import CLI
+
     archive = spec["archive"]
     legacy = archive["protocol"] == "claasp-v32"
     engine = row["execution"]["solver"]
     case_ref = archive["harness_revision"] if legacy else ref
-    module = ["python3", "-m", "scripts.claasp_bench.campaign"]
-    args = [*module, "run", str(manifest), "--server", spec["servers"][0], "--trial", slot]
+    args = [*CLI, "run", str(manifest), "--server", spec["servers"][0], "--trial", slot]
     commands = [join(["git", "checkout", "--detach", ref])]
     if legacy:
         commands.append(join([*args, "--output", "replay"]) + ' --legacy-image "${CLAASP_V32_IMAGE:?Set CLAASP_V32_IMAGE to an immutable v3.2.0 image reference}"')
