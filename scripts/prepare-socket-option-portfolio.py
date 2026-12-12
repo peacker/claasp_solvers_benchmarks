@@ -38,7 +38,6 @@ def prepare(root, staged_screen, staged_confirmation):
         (folder / "models").mkdir(parents=True)
         shutil.copytree(confirmation / "bin", folder / "bin")
         stage_runtime(REPO, folder)
-        shutil.copy2(REPO / "scripts/run-socket-option-portfolio.sh", folder)
         first = json.loads((screen / "plan.json").read_text())
         second = json.loads((confirmation / "plan.json").read_text())
         if first["binary_sha256"] != second["binary_sha256"] or first["claasp_revision"] != second["claasp_revision"]:
