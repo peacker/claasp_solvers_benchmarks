@@ -1,0 +1,40 @@
+{
+  "analysis": "truncated_differential",
+  "campaign": "bare_metal_followup",
+  "execution": {
+    "engines": [
+      "innovium",
+      "gurobi",
+      "scip",
+      "cp-sat",
+      "kissat",
+      "chuffed",
+      "z3"
+    ],
+    "kind": "staged_model",
+    "num_threads": 8,
+    "runner": "bare_metal",
+    "seed": 1,
+    "solver": "explicit",
+    "source_case": "craft-12",
+    "timeout_seconds": 300
+  },
+  "goal": "minimize_active_sboxes",
+  "id": "followup_03_craft-12_08c",
+  "parameters": {
+    "block_bit_size": 64,
+    "construction": "SPN",
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "key_bit_size": 128,
+    "key_difference": "zero",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 12,
+    "tweak_bit_size": 64
+  },
+  "primitive": "CRAFT",
+  "primitive_family": "word_based_SPN",
+  "tier": "extended"
+}

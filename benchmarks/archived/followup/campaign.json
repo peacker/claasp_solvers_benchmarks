@@ -1,0 +1,30 @@
+{
+  "archive": {
+    "cases": {
+      "followup_03_craft-12_01c": "benchmarks/archived/followup/cases/craft_truncated_differential_minimize_activity_r12_all_models_cores1.json",
+      "followup_03_craft-12_08c": "benchmarks/archived/followup/cases/craft_truncated_differential_minimize_activity_r12_all_models_cores8.json",
+      "followup_03_craft-12_32c": "benchmarks/archived/followup/cases/craft_truncated_differential_minimize_activity_r12_all_models_cores32.json",
+      "followup_04_speck-07_w18_01c": "benchmarks/archived/followup/cases/speck_differential_decide_threshold_r7b32k64w18_all_models_cores1.json",
+      "followup_04_speck-07_w18_08c": "benchmarks/archived/followup/cases/speck_differential_decide_threshold_r7b32k64w18_all_models_cores8.json",
+      "followup_04_speck-07_w18_32c": "benchmarks/archived/followup/cases/speck_differential_decide_threshold_r7b32k64w18_all_models_cores32.json",
+      "followup_05_speck-07_01c": "benchmarks/archived/followup/cases/speck_differential_find_optimal_r7b32k64_all_models_cores1.json",
+      "followup_05_speck-07_08c": "benchmarks/archived/followup/cases/speck_differential_find_optimal_r7b32k64_all_models_cores8.json",
+      "followup_05_speck-07_32c": "benchmarks/archived/followup/cases/speck_differential_find_optimal_r7b32k64_all_models_cores32.json",
+      "followup_07_speck-07_w17_01c": "benchmarks/archived/followup/cases/speck_differential_decide_threshold_r7b32k64w17_all_models_cores1.json",
+      "followup_07_speck-07_w17_08c": "benchmarks/archived/followup/cases/speck_differential_decide_threshold_r7b32k64w17_all_models_cores8.json",
+      "followup_07_speck-07_w17_32c": "benchmarks/archived/followup/cases/speck_differential_decide_threshold_r7b32k64w17_all_models_cores32.json",
+      "followup_10_keccak800-3r-w14_01c": "benchmarks/archived/followup/cases/keccak800_linear_decide_threshold_r3s800w14_all_models_cores1.json",
+      "followup_10_keccak800-3r-w14_08c": "benchmarks/archived/followup/cases/keccak800_linear_decide_threshold_r3s800w14_all_models_cores8.json",
+      "followup_10_keccak800-3r-w14_32c": "benchmarks/archived/followup/cases/keccak800_linear_decide_threshold_r3s800w14_all_models_cores32.json"
+    },
+    "protocol": "bare-metal",
+    "records": 306,
+    "results": "results/verified/bare-metal-followup-v5.jsonl"
+  },
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "id": "archive-followup",
+  "schema_version": 1,
+  "servers": [
+    "private-epyc-bare-metal"
+  ]
+}

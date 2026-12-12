@@ -1,0 +1,25 @@
+{
+  "archive": {
+    "cases": {
+      "pilot_01_midori-16": "benchmarks/pilot/midori_truncated_differential_minimize_activity_r16_all_models.json",
+      "pilot_02_speck-05": "benchmarks/pilot/speck_differential_find_optimal_r5b32k64_all_models.json",
+      "pilot_03_craft-12": "benchmarks/pilot/craft_truncated_differential_minimize_activity_r12_all_models.json",
+      "pilot_04_speck-07_w18": "benchmarks/pilot/speck_differential_decide_threshold_r7b32k64w18_all_models.json",
+      "pilot_05_speck-07": "benchmarks/pilot/speck_differential_find_optimal_r7b32k64_all_models.json",
+      "pilot_06_craft-16": "benchmarks/pilot/craft_truncated_differential_minimize_activity_r16_all_models.json",
+      "pilot_07_speck-07_w17": "benchmarks/pilot/speck_differential_decide_threshold_r7b32k64w17_all_models.json",
+      "pilot_08_speck-09": "benchmarks/pilot/speck_differential_find_optimal_r9b32k64_all_models.json",
+      "pilot_09_keccak800-3r-w22": "benchmarks/pilot/keccak800_linear_decide_threshold_r3s800w22_all_models.json",
+      "pilot_10_keccak800-3r-w14": "benchmarks/pilot/keccak800_linear_decide_threshold_r3s800w14_all_models.json"
+    },
+    "protocol": "bare-metal",
+    "records": 50,
+    "results": "results/verified/bare-metal-pilot-v5.jsonl"
+  },
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "id": "archive-pilot",
+  "schema_version": 1,
+  "servers": [
+    "private-epyc-bare-metal"
+  ]
+}

@@ -940,8 +940,18 @@ def run_worker(manifest_path: Path, result_path: Path) -> int:
     result["execution"]["machine"].update(machine_metadata())
     task_kind = task.get("kind", "claasp_import_check")
     if benchmark.execution.solver == "all_available" and task_kind in TASK_KIND_TO_METHOD:
+        rows = _available_solver_rows(benchmark)
+        selection = os.environ.get("CLAASP_BENCH_ARCHIVE_SELECTION")
+        if selection:
+            archived = json.loads(selection)
+            if str(_claasp_version()).lstrip("v") != archived["claasp_version"].lstrip("v"):
+                raise ValueError("the supplied Docker image does not contain the recorded CLAASP release")
+            rows = [row for row in rows if (row.get("family"), row.get("solver_name")) ==
+                    (archived["family"], archived["solver"])]
+            if len(rows) != 1 or any(rows[0].get(key) != value for key, value in archived["metadata"].items()):
+                raise ValueError("the supplied Docker image does not provide the recorded solver configuration")
         expanded_results = []
-        for row in _available_solver_rows(benchmark):
+        for row in rows:
             solver_family = row.get("family")
             item = _base_result(benchmark)
             item["benchmark_id"] = f"{benchmark.id}_{solver_family}_{row.get('solver_name')}"

@@ -1,0 +1,42 @@
+{
+  "analysis": "differential",
+  "campaign": "bare_metal_followup",
+  "execution": {
+    "engines": [
+      "innovium",
+      "gurobi",
+      "scip",
+      "cp-sat",
+      "kissat",
+      "chuffed",
+      "z3"
+    ],
+    "expected_status": "unsat",
+    "kind": "staged_model",
+    "num_threads": 1,
+    "runner": "bare_metal",
+    "seed": 1,
+    "solver": "explicit",
+    "source_case": "speck-07",
+    "timeout_seconds": 300,
+    "weight_limit": 17
+  },
+  "goal": "decide_weight_threshold",
+  "id": "followup_07_speck-07_w17_01c",
+  "parameters": {
+    "block_bit_size": 32,
+    "construction": "ARX_round_function",
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "key_bit_size": 64,
+    "key_difference": "zero",
+    "nonlinear_operations": [
+      "modular_addition"
+    ],
+    "number_of_rounds": 7,
+    "weight_limit": 17
+  },
+  "primitive": "Speck-32/64",
+  "primitive_family": "ARX",
+  "tier": "extended"
+}

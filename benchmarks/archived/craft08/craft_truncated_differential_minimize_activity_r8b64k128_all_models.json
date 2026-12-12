@@ -1,0 +1,30 @@
+{
+  "analysis": "truncated_differential",
+  "campaign": "craft08_baseline",
+  "execution": {
+    "kind": "staged_model",
+    "runner": "bare_metal",
+    "solver": "explicit",
+    "source_case": "craft-08",
+    "timeout_seconds": 1800
+  },
+  "goal": "minimize_active_sboxes",
+  "id": "historical_craft-08_full",
+  "parameters": {
+    "block_bit_size": 64,
+    "construction": "SPN",
+    "endpoints": "free",
+    "input_condition": "nonzero",
+    "key_bit_size": 128,
+    "key_difference": "zero",
+    "nonlinear_operations": [
+      "sbox"
+    ],
+    "number_of_rounds": 8,
+    "other_input_differences": "zero",
+    "tweak_bit_size": 64
+  },
+  "primitive": "CRAFT",
+  "primitive_family": "word_based_SPN",
+  "tier": "smoke"
+}

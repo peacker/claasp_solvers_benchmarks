@@ -1,0 +1,27 @@
+{
+  "archive": {
+    "cases": {
+      "linear_calibration_01_present-80-linear-05r": "benchmarks/linear-calibration/present_linear_find_optimal_r5b64k80_all_models.json",
+      "linear_calibration_02_simon-32-64-linear-08r": "benchmarks/linear-calibration/simon_linear_find_optimal_r8b32k64_all_models.json",
+      "linear_calibration_03_ascon-linear-02r": "benchmarks/linear-calibration/ascon_linear_find_optimal_r2s320_all_models.json",
+      "linear_calibration_04_des-linear-03r-w08": "benchmarks/linear-calibration/des_linear_decide_threshold_r3b64k56w8_all_models.json",
+      "linear_calibration_05_present-80-linear-07r": "benchmarks/linear-calibration/present_linear_find_optimal_r7b64k80_all_models.json",
+      "linear_calibration_06_simon-32-64-linear-10r": "benchmarks/linear-calibration/simon_linear_find_optimal_r10b32k64_all_models.json",
+      "linear_calibration_07_ascon-linear-03r": "benchmarks/linear-calibration/ascon_linear_find_optimal_r3s320_all_models.json",
+      "linear_calibration_08_des-linear-04r-w08": "benchmarks/linear-calibration/des_linear_decide_threshold_r4b64k56w8_all_models.json",
+      "linear_calibration_09_present-80-linear-09r": "benchmarks/linear-calibration/present_linear_find_optimal_r9b64k80_all_models.json",
+      "linear_calibration_10_simon-32-64-linear-12r": "benchmarks/linear-calibration/simon_linear_find_optimal_r12b32k64_all_models.json",
+      "linear_calibration_11_ascon-linear-04r": "benchmarks/linear-calibration/ascon_linear_find_optimal_r4s320_all_models.json",
+      "linear_calibration_12_des-linear-05r-w08": "benchmarks/linear-calibration/des_linear_decide_threshold_r5b64k56w8_all_models.json"
+    },
+    "protocol": "bare-metal",
+    "records": 24,
+    "results": "results/verified/bare-metal-linear-calibration-v5.jsonl"
+  },
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "id": "archive-linear-calibration",
+  "schema_version": 1,
+  "servers": [
+    "private-epyc-bare-metal"
+  ]
+}

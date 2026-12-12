@@ -1,0 +1,18 @@
+{
+  "archive": {
+    "cases": {
+      "maxsat_primary_01_speck-05": "benchmarks/maxsat-primary/speck_differential_find_optimal_r5b32k64_all_models.json",
+      "maxsat_primary_02_speck-07": "benchmarks/maxsat-primary/speck_differential_find_optimal_r7b32k64_all_models.json",
+      "maxsat_primary_03_craft-12": "benchmarks/maxsat-primary/craft_truncated_differential_minimize_activity_r12_all_models.json"
+    },
+    "protocol": "bare-metal",
+    "records": 54,
+    "results": "results/verified/bare-metal-maxsat-primary-v5.jsonl"
+  },
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "id": "archive-maxsat-primary",
+  "schema_version": 1,
+  "servers": [
+    "private-epyc-bare-metal"
+  ]
+}

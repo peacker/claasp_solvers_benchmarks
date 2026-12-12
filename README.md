@@ -420,6 +420,13 @@ and reserved a full 300-second budget before starting each trial. The
 dashboard's **Source Case** filter finds results for the same staged model
 across the original pilot, follow-up, and one-core MaxSAT comparison.
 
+## Replaying archived measurements
+
+The **Reproduce** links in **Full Database** include the pinned case and
+single-trial replay command. The [archive guide](benchmarks/archived/README.md)
+describes native solver prerequisites and the evidence available for the
+legacy CLAASP v3.2.0 Docker runs.
+
 ## Comparing results on the dashboard
 
 Open **Guide** for a short introduction to the filters, comparison plots, and

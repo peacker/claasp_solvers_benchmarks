@@ -1,0 +1,20 @@
+{
+  "archive": {
+    "cases": {
+      "historical_craft-08_full": "benchmarks/archived/craft08/craft_truncated_differential_minimize_activity_r8b64k128_all_models.json"
+    },
+    "protocol": "craft08",
+    "records": 60,
+    "results": "results/verified/bare-metal-craft08-v5.jsonl",
+    "solver_sha256": {
+      "gurobi": "c9ae07c2fe381732f7db2d5b59be2e0c1aab6c60aaa3b97b99afee5b65d21629",
+      "innovium": "51af12932a9f8d0e4d80f331081349299a69cb47933707eea57fbf695248cdec"
+    }
+  },
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "id": "archive-craft08",
+  "schema_version": 1,
+  "servers": [
+    "private-epyc-bare-metal"
+  ]
+}

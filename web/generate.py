@@ -1266,13 +1266,19 @@ function showReproduction(recipe) {
     ...recipe.commands,
     "",
     ...(recipe.historical ? ["Replay recipe linked to an archived trial.", ""] : []),
+    ...(recipe.limitations || []),
     ...(recipe.worker_argv ? [
       "Worker arguments (archived CPU assignment for historical trials)",
       ...recipe.worker_argv.map(worker => "CPU " + worker.cpu + ", seed " + worker.seed + "  " + JSON.stringify(worker.argv)),
-    ] : ["Solver arguments", JSON.stringify(recipe.solver_argv)]),
+    ] : recipe.solver_argv ? ["Solver arguments", JSON.stringify(recipe.solver_argv)] : [
+      "Recorded solver: " + recipe.recorded_solver,
+      ...(recipe.claasp_method ? ["CLAASP method: " + recipe.claasp_method] : []),
+      ...(recipe.recorded_solver_options ? ["Recorded options: " + JSON.stringify(recipe.recorded_solver_options)] : []),
+    ]),
     "",
-    "Input SHA-256: " + recipe.input_sha256,
-    recipe.solver_sha256 ? "Solver SHA-256: " + recipe.solver_sha256 : "Solver build: " + recipe.solver_build,
+    ...(recipe.input_sha256 ? ["Input SHA-256: " + recipe.input_sha256] : []),
+    ...(recipe.solver_sha256 ? ["Solver SHA-256: " + recipe.solver_sha256] :
+      recipe.solver_build ? ["Solver build: " + recipe.solver_build] : []),
     ...(recipe.timer_sha256 ? ["Timer SHA-256: " + recipe.timer_sha256] : []),
   ].join("\\n");
   document.getElementById("reproduce-dialog").showModal();
