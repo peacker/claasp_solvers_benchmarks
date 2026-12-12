@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "open-wbo-confirmation",
+  "claasp_revision": "1ef1007b9fbefb316eab19d44f07f4d5d095be95",
+  "cases": [
+    "benchmarks/solver-options-confirmation/ascon_linear_find_optimal_r2s320_sat_s1.json",
+    "benchmarks/solver-options-confirmation/ascon_linear_find_optimal_r2s320_sat_s2.json",
+    "benchmarks/solver-options-confirmation/present_differential_find_optimal_r6b64k80_sat.json",
+    "benchmarks/solver-options-confirmation/present_differential_find_optimal_r8b64k80_sat.json",
+    "benchmarks/solver-options-confirmation/present_linear_find_optimal_r6b64k80_sat.json",
+    "benchmarks/solver-options-confirmation/present_linear_find_optimal_r8b64k80_sat.json",
+    "benchmarks/solver-options-confirmation/simon_differential_find_optimal_r11b32k64_sat.json",
+    "benchmarks/solver-options-confirmation/simon_differential_find_optimal_r9b32k64_sat.json",
+    "benchmarks/solver-options-confirmation/simon_linear_find_optimal_r11b32k64_sat.json",
+    "benchmarks/solver-options-confirmation/simon_linear_find_optimal_r9b32k64_sat.json",
+    "benchmarks/solver-options-confirmation/speck_differential_find_optimal_r10b32k64_sat.json",
+    "benchmarks/solver-options-confirmation/speck_differential_find_optimal_r11b32k64_sat.json"
+  ],
+  "solvers": [
+    {
+      "engine": "open-wbo",
+      "configuration": "default",
+      "build": "a0a5917f26aa4d19fce75377ffcadd9b9e42da18dc0fec619c81ad4e8c7c0fe6"
+    },
+    {
+      "engine": "open-wbo",
+      "configuration": "no-lcm",
+      "build": "a0a5917f26aa4d19fce75377ffcadd9b9e42da18dc0fec619c81ad4e8c7c0fe6"
+    },
+    {
+      "engine": "open-wbo",
+      "configuration": "no-random-branching-no-lcm",
+      "build": "a0a5917f26aa4d19fce75377ffcadd9b9e42da18dc0fec619c81ad4e8c7c0fe6"
+    }
+  ],
+  "servers": [
+    "private-epyc"
+  ],
+  "cores": [
+    1
+  ],
+  "timeout_seconds": 300,
+  "seeds": [
+    1,
+    33,
+    65
+  ]
+}

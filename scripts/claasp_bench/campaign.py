@@ -74,8 +74,11 @@ def unavailable(trial, case, binary):
         return "solver has no declarative adapter"
     if solver["configuration"] not in OPTIONS[engine]:
         return "configuration has no declarative adapter"
-    if (case.goal != ROUTES[engine][0] or case.analysis not in {"linear", "differential"}
-            or case.parameters.get("variant") not in {"present-80", "simon-32-64", "des", "ascon"}):
+    variant = case.parameters.get("variant")
+    supported_relation = variant in {"present-80", "simon-32-64", "des", "ascon"} or (
+        variant == "speck-32-64" and case.analysis == "differential"
+    )
+    if case.goal != ROUTES[engine][0] or case.analysis not in {"linear", "differential"} or not supported_relation:
         return "case relation or task has no adapter for this solver"
     if trial["cores"] != 1:
         return "this adapter requires a one-core budget"
