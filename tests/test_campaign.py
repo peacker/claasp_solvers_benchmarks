@@ -1,5 +1,6 @@
 """Coverage for campaign expansion and cross-campaign repeat identity."""
 
+from copy import deepcopy
 import json
 from pathlib import Path
 import shutil
@@ -8,8 +9,9 @@ import unittest
 from unittest.mock import patch
 
 from schemas.campaign import expand_campaign
-from scripts.claasp_bench.campaign import approved_blocks, trial_blocks
+from scripts.claasp_bench.campaign import approved_blocks, recipe, trial_blocks
 from scripts.claasp_bench.loader import load_benchmarks
+from scripts.claasp_bench.socket_option_portfolio import qualification_report
 
 REPO = Path(__file__).resolve().parents[1]
 EXAMPLE = Path("benchmarks/campaign-example/campaign.json")
@@ -71,3 +73,29 @@ class CampaignTests(unittest.TestCase):
             selected = list(approved_blocks([block, block], 1000, 0, progress))
         self.assertEqual(selected, block)
         self.assertEqual(progress["termination"], "campaign_budget")
+
+    def test_portfolio_replay_keeps_worker_seeds_and_socket_selection(self):
+        paths = sorted((REPO / "benchmarks/solver-options-32-core").glob("*/campaign.json"))
+        self.assertEqual(len(paths), 2)
+        for path in paths:
+            spec, trials = expand_campaign(REPO, path)
+            self.assertEqual(len(trials), 48)
+            self.assertEqual(spec["schedule"]["portfolio"]["seeds"], [257, 289, 321])
+            trial = next(t for t in trials if t["seed"] == 33)
+            replay = recipe(str(path), "ref", trial, "input", "binary", None, worker_cpus=list(range(64, 96)))
+            workers = replay["worker_argv"]
+            self.assertEqual([(w["cpu"], w["seed"]) for w in workers], list(zip(range(64, 96), range(33, 65))))
+            flag = "--seed=" if trial["solver"]["engine"] == "kissat" else "-rnd-seed="
+            self.assertTrue(all(f"{flag}{worker['seed']}" in worker["argv"] for worker in workers))
+            self.assertNotIn("--cpu", replay["commands"][-1])
+
+    def test_socket_qualification_rejects_overlap_and_timing_failures(self):
+        evidence = REPO / "results/evidence/solver-options-32-core/open-wbo.json"
+        saved = json.loads(evidence.read_text())
+        rows = saved["rows"]
+        cpus = saved["socket1"]
+        self.assertTrue(qualification_report(rows, cpus, 63, 20)["passed"])
+        for key, value in [("overlap", .79), ("ratio", 1.11), ("companion_ratio", .89), ("valid", False)]:
+            rejected = deepcopy(rows)
+            rejected[0][key] = value
+            self.assertFalse(qualification_report(rejected, cpus, 63, 20)["passed"])

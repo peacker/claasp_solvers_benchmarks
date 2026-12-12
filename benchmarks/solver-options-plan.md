@@ -133,7 +133,26 @@ a median concurrent-to-baseline ratio within 5%, and every paired
 ratio within 10%, on both lanes. Use DES-04 linear at weight 8 for
 Kissat and PRESENT-07 free-mask linear optimization for Open-WBO.
 The launcher starts the 32-core panel only when its own server passes.
-Launch the staged capsule with `./run-campaign.sh socket-option-portfolio`.
+The [Kissat portfolio](solver-options-32-core/kissat/campaign.json) and
+[Open-WBO portfolio](solver-options-32-core/open-wbo/campaign.json) run through
+the shared manifest runner. Use the original one-core background workload
+on CPU 20 to compare timings under the archived conditions. Provide the
+pinned Linux solver binary and a fresh output directory. The launcher
+selects socket-1 cores and the distinct socket-0 companion from the allowed
+CPU topology.
+
+```sh
+scripts/run-campaign.sh matrix MANIFEST --server private-epyc \
+  --claasp-source CLAASP_CHECKOUT --bin-dir BIN_DIR --output OUTPUT
+```
+
+The [Kissat qualification](../results/evidence/solver-options-32-core/kissat.json)
+and [Open-WBO qualification](../results/evidence/solver-options-32-core/open-wbo.json)
+record the archived timing ratios, overlap, and control outcomes for seeds
+257, 289, and 321. Individual trial replays qualify the machine again before
+starting the benchmark. The dashboard lists the archived CPU and solver
+arguments for every worker. In each trial, worker slots 0 through 31 use the
+base seed plus the slot index, with base seeds 1, 33, and 65.
 
 Use eight held-out cases and three seed blocks for each options pair,
 for 48 trials per solver at a 300-second cap. Each trial runs 32
