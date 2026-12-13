@@ -2,7 +2,6 @@
 
 import argparse
 from collections import Counter
-from dataclasses import replace
 from importlib.util import find_spec
 import json
 import math
@@ -13,11 +12,12 @@ import subprocess
 import sys
 import time
 
-from .linear_calibration import export_case, speck_suite_models, verify_lowering
-from .native_inputs import at_most
+from scripts.generate_model import render_cnf_threshold
+
 from .metadata import CONTAINER_PLATFORM, machine_metadata
-from .option_screen import now, sha256_file, verify_witness, write_json
-from .upstream_solver_io import kissat_command, maxsat_command, read_kissat_answer, read_maxsat_answer, write_wcnf
+from .option_screen import now, verify_witness, write_json
+from .results import sha256_file
+from .upstream_solver_io import kissat_command, maxsat_command, read_kissat_answer, read_maxsat_answer
 
 FAMILIES = {"kissat": "SAT", "open-wbo": "MAXSAT", "z3": "SMT", "chuffed": "CP",
             "cp-sat": "CP-SAT", "scip": "MILP", "roundingsat": "PB"}
@@ -42,17 +42,6 @@ def objective(literals, weights):
     return sum(weights[i] for i in selected)
 
 
-def render_threshold(source, destination, limit, weights):
-    with source.open() as original, destination.open("w") as target:
-        _, _, variables, clauses = next(original).split()
-        count, extra = at_most(list(weights.elements()), limit, int(variables))
-        target.write(f"p cnf {count} {int(clauses)+len(extra)}\n")
-        for line in original:
-            target.write(line)
-        for clause in extra:
-            print(*clause, 0, file=target)
-
-
 def sat_optimize(binaries, source, run, weights, seconds):
     start = time.monotonic()
     base = source / "model.cnf"
@@ -68,7 +57,7 @@ def sat_optimize(binaries, source, run, weights, seconds):
         tag = f"query-{len(queries):03}"
         if limit is not None:
             query = run / f"{tag}.cnf"
-            render_threshold(base, query, limit, weights)
+            render_cnf_threshold(base, query, limit, weights)
         remain = seconds - (time.monotonic() - start)
         if remain <= 0:
             break
@@ -277,74 +266,6 @@ def run_trial(binaries, source, plan, case, engine, directory, seconds):
     write_json(directory / "result.json", result)
     print(case["source_case"], engine, status, value, bound, round(elapsed, 3), flush=True)
     return result
-
-
-def generate_case(data, case, dst):
-    if case.primitive == "Speck-32/64":
-        from claasp.representations.constraints.cp.lowering import BooleanMiniZincLowerer
-        from claasp.representations.constraints.milp.exporter import LPExporter
-        from claasp.representations.constraints.sat.exporters import DimacsExporter
-
-        cnf, lp = speck_suite_models(case.parameters["number_of_rounds"], {"key": 0})
-        cp = BooleanMiniZincLowerer().lower(cnf)
-        verify_lowering(cnf, lp, cp)
-        weights = dict(lp.objective.terms)
-        if not weights or set(weights.values()) != {1}:
-            raise ValueError("SPECK objective requires unit weights")
-        cp = replace(cp, solve="solve minimize sum([" +
-                     ", ".join(f"bool2int(v_{name})" for name in weights) + "]);")
-        dst.mkdir(parents=True)
-        (dst / "objective.json").write_text(json.dumps({
-            "variables": list(weights),
-            "dimacs_ids": [i for i, name in enumerate(cnf.variables, 1) if name in weights],
-        }) + "\n")
-        (dst / "model.lp").write_text(LPExporter().export(lp), encoding="ascii")
-        (dst / "model.mzn").write_text(cp.source(), encoding="ascii")
-        (dst / "model.cnf").write_text(DimacsExporter().export(cnf, include_variable_map=False), encoding="ascii")
-    else:
-        export_case(case, dst)
-        (dst / "model.smt2").unlink()
-
-    objective = json.loads((dst / "objective.json").read_text())
-    mzn = (dst / "model.mzn").read_text()
-    names = re.findall(r"(?m)^var bool: v_(\w+);$", mzn)
-    count = write_wcnf(dst / "model.cnf", objective["dimacs_ids"], dst / "model.wcnf")
-    cp_objective = re.findall(r"bool2int\(v_(\w+)\)", mzn.rsplit("solve minimize", 1)[-1])
-    if (len(names) != count or len(set(names)) != count
-            or Counter(names[i - 1] for i in objective["dimacs_ids"]) != Counter(objective["variables"])
-            or Counter(cp_objective) != Counter(objective["variables"])):
-        raise ValueError(f"{case.id}: variable mapping or objective differs across encodings")
-    write_json(dst / "columns.json", names)
-    weights = Counter(objective["dimacs_ids"])
-    with (dst / "model.cnf").open() as cnf, (dst / "model.opb").open("w") as opb, (dst / "optimize.smt2").open("w") as smt:
-        _, _, n, clauses = next(cnf).split()
-        print(f"* #variable= {n} #constraint= {clauses}", file=opb)
-        print("min:", *(f"+{v} x{k}" for k, v in weights.items()), ";", file=opb)
-        print("(set-option :produce-models true)", file=smt)
-        for i in range(1, count + 1):
-            print(f"(declare-fun x{i} () Bool)", file=smt)
-        for line in cnf:
-            if line.startswith("c") or not line.strip():
-                continue
-            row = list(map(int, line.split()))
-            if row[-1] != 0:
-                raise ValueError(f"{case.id}: noncanonical DIMACS")
-            coeffs = Counter()
-            for lit in row[:-1]:
-                coeffs[abs(lit)] += 1 if lit > 0 else -1
-            print(*(f"{v:+d} x{k}" for k, v in coeffs.items() if v),
-                  f">= {1 - sum(lit < 0 for lit in row[:-1])} ;", file=opb)
-            clause = " ".join(f"x{lit}" if lit > 0 else f"(not x{-lit})" for lit in row[:-1])
-            print(f"(assert (or {clause}))", file=smt)
-        terms = " ".join(f"(ite x{i} {weight} 0)" for i, weight in weights.items())
-        print(f"(minimize (+ {terms}))\n(check-sat)", file=smt)
-        print("(get-value (" + " ".join(f"x{i}" for i in range(1, count + 1)) + "))", file=smt)
-    digests = {p.name: sha256_file(p) for p in dst.iterdir()}
-    if digests != data["input_sha256"]:
-        mismatch = sorted(name for name in digests.keys() | data["input_sha256"].keys()
-                          if digests.get(name) != data["input_sha256"].get(name))
-        raise ValueError(f"{case.id}: frozen input digests differ for {', '.join(mismatch)}")
-    return digests
 
 
 def verify_build(binaries, solver):

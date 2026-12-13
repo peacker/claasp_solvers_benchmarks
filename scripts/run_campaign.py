@@ -21,18 +21,22 @@ from scripts.claasp_bench import archive_replay, balanced_paper
 from scripts.claasp_bench.metadata import machine_metadata
 from scripts.claasp_bench.known_answer import KnownAnswer, run_known_answer_checks
 from scripts.claasp_bench.option_screen import (
-    OPTIONS, ROUTES, cases_suffix, generate_input, known_answer_controls, now, run_trial,
-    sha256_file, solver_command, unavailable, verify_build, write_json,
+    OPTIONS, ROUTES, known_answer_controls, now, run_trial,
+    solver_command, unavailable, verify_build, write_json,
 )
-from scripts.claasp_bench.results import append_jsonl
+from scripts.claasp_bench.results import append_jsonl, sha256_file
 from scripts.claasp_bench.socket_option_portfolio import (
     check_cross_socket_timing, portfolio, topology, worker_commands,
 )
+from scripts.generate_model import cases_suffix, generate_common_weight_inputs, generate_input
+
 
 REPO = Path(__file__).resolve().parents[1]
 CLAASP_URL = "https://github.com/Crypto-TII/claasp"
 REPO_URL = "https://github.com/peacker/claasp_solvers_benchmarks"
 CLI = ["python3", "-u", "scripts/run_campaign.py"]
+
+
 def revision(root):
     return subprocess.check_output(["git", "-c", f"safe.directory={root}", "-C", str(root),
                                     "rev-parse", "HEAD"], text=True).strip()
@@ -73,7 +77,7 @@ def recipe(path, ref, trial, digest, binary_digest, cpu, timer_digest=None, work
     model_path = Path(model_name)
     replay = {
         "campaign_url": f"{REPO_URL}/blob/{ref}/{path}", "case_url": f"{REPO_URL}/blob/{ref}/{case_path}",
-        "generator_url": f"{REPO_URL}/blob/{ref}/scripts/run_campaign.py",
+        "generator_url": f"{REPO_URL}/blob/{ref}/scripts/generate_model.py",
         "claasp_revision": version, "input_sha256": digest, "solver_sha256": binary_digest,
         "commands": [*checkout, generate, *checks, verify],
     }
@@ -104,7 +108,7 @@ def common_weight_recipe(path, ref, trial, input_digest, solver_digest, cpu, tim
     replay = {
         "campaign_url": f"{REPO_URL}/blob/{ref}/{path}",
         "case_url": f"{REPO_URL}/blob/{ref}/{trial['case_path']}",
-        "generator_url": f"{REPO_URL}/blob/{ref}/scripts/claasp_bench/balanced_paper.py",
+        "generator_url": f"{REPO_URL}/blob/{ref}/scripts/generate_model.py",
         "claasp_revision": version, "input_sha256": input_digest,
         "commands": commands, "solver_argv": argv,
         "timer_sha256": timer_digest,
@@ -137,7 +141,7 @@ def prepare_common_weight_trials(args, spec, selected, environment):
     for path in dict.fromkeys([*(t["case_path"] for t in selected), protocol["control_case"]]):
         data, case = read_case(REPO, path)
         source = args.output / "inputs" / case.id
-        balanced_paper.generate_case(data, case, source)
+        generate_common_weight_inputs(data, case, source)
         sources[path] = data, source
 
     def run_trial(path, engine, directory, seconds):
@@ -566,7 +570,7 @@ def main():
     elif args.command == "generate-common":
         add_claasp(args.claasp_source, args.claasp_revision)
         data, case = read_case(REPO, args.case_path)
-        print(json.dumps(balanced_paper.generate_case(data, case, args.output), sort_keys=True))
+        print(json.dumps(generate_common_weight_inputs(data, case, args.output), sort_keys=True))
     else:
         run(args)
 
