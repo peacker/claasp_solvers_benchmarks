@@ -224,7 +224,8 @@ def prepare(capsule, staged_models, manifests, model_files, analysis, endpoints)
 
 
 def check_trail_case(case, backends, root, deadline, limit):
-    from .linear_calibration import build_relation, check_assignment
+    from scripts.generate_model import build_relation
+    from scripts.verify_trail import check_assignment
 
     source = root / "models" / case["name"]
     for filename in {backend.model_file for backend in backends.values()}:

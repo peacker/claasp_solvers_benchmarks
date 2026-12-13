@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from schemas.campaign import expand_campaign
-from scripts import run_campaign
+from scripts import generate_model, run_campaign
 from scripts.claasp_bench import option_screen
 from scripts.claasp_bench.archive_replay import load_archive
 from scripts.run_campaign import approved_blocks, recipe, trial_blocks
@@ -22,6 +22,20 @@ EXAMPLE = Path("benchmarks/campaign-example/campaign.json")
 
 
 class CampaignTests(unittest.TestCase):
+    def test_model_generator_preserves_dimacs_and_weighted_dimacs(self):
+        case = SimpleNamespace(id="control", parameters={})
+        inputs = {
+            "kissat": b"p cnf 2 1\n1 0\n",
+            "open-wbo": b"p wcnf 2 2 2\n2 1 0\n1 -2 0\n",
+        }
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(generate_model, "boolean_relation", return_value=(2, [(1,)], [2])):
+            for solver, expected in inputs.items():
+                with self.subTest(solver=solver):
+                    path = Path(directory) / f"model.{generate_model.cases_suffix(solver)}"
+                    generate_model.generate_input(case, {}, solver, path)
+                    self.assertEqual(path.read_bytes(), expected)
+
     def test_all_campaign_manifests_use_a_supported_schema(self):
         seen = set()
         manifests = sorted((REPO / "benchmarks").rglob("campaign.json"))
@@ -104,6 +118,7 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(spec["schedule"]["portfolio"]["seeds"], [257, 289, 321])
             trial = next(t for t in trials if t["seed"] == 33)
             replay = recipe(str(path), "ref", trial, "input", "binary", None, worker_cpus=list(range(64, 96)))
+            self.assertTrue(replay["generator_url"].endswith("/scripts/generate_model.py"))
             workers = replay["worker_argv"]
             self.assertEqual([(w["cpu"], w["seed"]) for w in workers], list(zip(range(64, 96), range(33, 65))))
             flag = "--seed=" if trial["solver"]["engine"] == "kissat" else "-rnd-seed="
@@ -131,6 +146,9 @@ class CampaignTests(unittest.TestCase):
                          ["cp-sat", "roundingsat", "chuffed", "kissat", "scip", "z3", "open-wbo"])
         self.assertTrue(all(len(b) == 7 and all(t["cores"] == 1 and t["seed"] == 1 for t in b)
                             for b in blocks))
+        replay = run_campaign.common_weight_recipe(str(path), "ref", trials[0], "input", "binary", 20, "timer")
+        self.assertTrue(replay["generator_url"].endswith("/scripts/generate_model.py"))
+        self.assertIn("generate-common", replay["commands"][3])
 
     def test_one_process_controls_follow_selected_solver_settings(self):
         paths = [EXAMPLE, Path("benchmarks/solver-options-screen/kissat/campaign.json")]
@@ -194,7 +212,7 @@ class CampaignTests(unittest.TestCase):
 
             with patch.object(run_campaign, "add_claasp"), \
                  patch.object(run_campaign.balanced_paper, "verify_build"), \
-                 patch.object(run_campaign.balanced_paper, "generate_case"), \
+                 patch.object(run_campaign, "generate_common_weight_inputs"), \
                  patch.object(run_campaign.balanced_paper, "run_trial", side_effect=control) as solver:
                 run_campaign.prepare_common_weight_trials(args, spec, selected, environment)
                 self.assertEqual({call.args[4] for call in solver.call_args_list},

@@ -1,21 +1,18 @@
-"""Solver inputs, commands, and answer checks for Boolean solver configurations."""
+"""Run Boolean solver configurations and verify their answers."""
 
 from datetime import datetime, timezone
 from functools import partial
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
-import random
 import subprocess
-from tempfile import TemporaryDirectory
 import time
 
+from scripts.generate_model import cases_suffix
+
 from .known_answer import KnownAnswer
-from .linear_calibration import build_relation, speck_suite_models
-from .native_inputs import at_most
+from .results import sha256_file
 from .upstream_solver_io import (
-    kissat_command, maxsat_command, read_kissat_answer, read_maxsat_answer, verified_wcnf_cost, write_wcnf,
+    kissat_command, maxsat_command, read_kissat_answer, read_maxsat_answer, verified_wcnf_cost,
 )
 
 ROUTES = {
@@ -37,65 +34,6 @@ OPTIONS = {
         "no-random-branching-no-lcm": ("-rnd-freq=0", "-no-lcm"),
     },
 }
-SEEDS = (1, 33, 65)
-
-
-def generate_input(case, spec, solver, destination):
-    if destination.exists():
-        raise ValueError(f"output already exists: {destination}")
-    with TemporaryDirectory() as tmp:
-        cnf = destination if solver == "kissat" else Path(tmp) / "model.cnf"
-        parameters = case.parameters
-        if parameters.get("variant") == "keccak800":
-            from claasp.primitives import Keccak
-            from claasp.representations.constraints.sat.exporters import DimacsExporter
-            from claasp.representations.constraints.sat.trails import WordXorLinearSATModel
-
-            model = WordXorLinearSATModel(Keccak(parameters["number_of_rounds"], 32),
-                                          nonzero_input="plaintext", maximum_weight=parameters["weight_limit"])
-            text = DimacsExporter().export(model.cnf_formula(), include_variable_map=False)
-            with cnf.open("x", encoding="ascii") as stream:
-                stream.write(text)
-        else:
-            count, clauses, weights = boolean_relation(case, spec)
-            with cnf.open("x") as stream:
-                print("p cnf", count, len(clauses), file=stream)
-                for clause in clauses:
-                    print(*clause, 0, file=stream)
-            if solver == "open-wbo":
-                if not weights:
-                    raise ValueError("MaxSAT route requires an exact integral Boolean objective")
-                write_wcnf(cnf, weights, destination)
-    digest = sha256_file(destination)
-    expected = spec.get("input_sha256")
-    if isinstance(expected, dict):
-        expected = expected.get("model." + cases_suffix(solver))
-    if expected and digest != expected:
-        raise ValueError(f"{case.id}: generated solver input differs from the frozen hash")
-    return digest
-
-
-def boolean_relation(case, spec):
-    parameters = case.parameters
-    if spec.get("input_encoding") == "speck-suite-cnf":
-        formula, lp = speck_suite_models(parameters["number_of_rounds"], parameters["fixed_input_differences"])
-        objective = dict(lp.objective.terms)
-        if not objective or set(objective.values()) != {1}:
-            raise ValueError("SPECK suite requires a unit-weight objective")
-        weights = [i for i, name in enumerate(formula.variables, 1) if name in objective]
-        if len(weights) != len(objective):
-            raise ValueError("SPECK objective variables are missing from the CNF")
-        if "weight_limit" in parameters:
-            count, extra = at_most(weights, parameters["weight_limit"], formula.variable_count)
-            return count, (*formula.clauses, *extra), weights
-        return formula.variable_count, formula.clauses, weights
-
-    model, relation = build_relation(parameters, case.analysis)
-    weights = []
-    if not model._probability_bits and model._weight_names:
-        positions = {name: i for i, name in enumerate(relation.variables, 1)}
-        weights = [positions[name] for name in model._weight_names]
-    return len(relation.variables), relation.assertions, weights
 
 
 def unavailable(trial, case, binary):
@@ -131,15 +69,6 @@ def verify_build(engine, binary, build):
     else:
         raise ValueError(f"{engine}: this adapter requires an executable SHA-256")
     return digest
-
-
-def sha256_file(path):
-    # The containers ship Python 3.10.
-    with path.open("rb") as stream:
-        digest = sha256()
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def now():
@@ -272,25 +201,3 @@ def known_answer_controls(root, solver, binary, timer, configurations):
             command = solver_command(solver, binary, options, 1, source)
             directory = root / "control" / expected.status / name
             yield f"{solver}/{name}", expected, partial(run_control, solver, command, source, directory, timer)
-
-
-def cases_suffix(solver):
-    return {"kissat": "cnf", "open-wbo": "wcnf"}[solver]
-
-
-def trial_blocks(plan, rng):
-    """Recover matched case and seed order for legacy capsule imports."""
-    seeds = plan.get("seeds", SEEDS)
-    if not seeds or len(seeds) != len(set(seeds)) or any(type(seed) is not int or seed < 1 for seed in seeds):
-        raise ValueError("expected distinct positive seeds")
-    if "budget_seconds" in plan:
-        # Cover every case at the current seed before starting the next seed.
-        blocks = []
-        for seed in seeds:
-            cases = list(plan["cases"])
-            rng.shuffle(cases)
-            blocks.extend((case, seed) for case in cases)
-    else:
-        blocks = [(case, seed) for case in plan["cases"] for seed in seeds]
-        rng.shuffle(blocks)
-    return blocks

@@ -11,7 +11,8 @@ Each benchmark encodes a cryptanalytic challenge (XOR differential/linear trail 
 ## Repository layout
 
 - [benchmarks/](benchmarks/) holds campaign manifests and protocols.
-- [scripts/](scripts/) holds runner, verification, and staging tools.
+- [scripts/](scripts/) holds the campaign runner, [model generator](scripts/generate_model.py),
+  and verification tools.
 - [schemas/](schemas/) holds the shared Python definitions for manifests,
   results, and benchmark categories.
 - [results/](results/) holds reviewed result bundles under
@@ -292,7 +293,7 @@ witness weight when SAT and do not report an optimum or optimization bound.
 Export from the checkout named by `CLAASP_REVISION`:
 
 ```sh
-PYTHONPATH=/path/to/pinned/claasp/src python3 -m scripts.claasp_bench.linear_calibration \
+PYTHONPATH=/path/to/pinned/claasp/src python3 scripts/generate_model.py \
   benchmarks/linear-calibration /path/to/staging \
   --claasp-revision "$(cat CLAASP_REVISION)" --kissat /path/to/kissat
 ```

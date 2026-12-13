@@ -13,7 +13,7 @@ from statistics import mean
 from types import SimpleNamespace
 
 from .bare_metal import STATUS, read_lp, refresh_records
-from .linear_calibration import verify_trial
+from scripts.verify_trail import verify_trial
 from .metadata import BARE_METAL_PLATFORM, BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
 from .peak_memory import collect_peak_memory
 from .results import load_result_records, summarize, write_json

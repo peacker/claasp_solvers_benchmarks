@@ -15,12 +15,20 @@ import subprocess
 import sys
 import time
 
-from .maxsat import COMMANDS
+from scripts.generate_model import prepare_native_threshold
+
 from .metadata import BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
 from .peak_memory import collect_peak_memory
 from .solver_config import native_gurobi, parse_solver_configurations
 from .upstream_solver_io import maxsat_command, read_maxsat_answer, write_wcnf
 
+
+COMMANDS = {
+    "wmaxcdcl": ("wmaxcdcl-2026", "-verb=0"),
+    "cashwmaxsat": ("cashwmaxsat-2026", "-v0", "-no-sat", "-m", "-bm", "-no-par", "-no-scip"),
+    "uwrmaxsat": ("uwrmaxsat-2026", "-v0", "-no-bin", "-no-sat", "-m", "-bm", "-no-par", "-no-scip"),
+    "open-wbo": ("open-wbo-mse2026", "-verbosity=0"),
+}
 
 VERSIONS = {
     "innovium": "79dbb08", "gurobi": "11.0.0", "scip": "9.2.3",
@@ -46,20 +54,6 @@ def read_lp(path):
     model.hideOutput()
     model.readProblem(str(path))
     return model
-
-
-def prepare_threshold(source, target, limit, render):
-    target.mkdir(exist_ok=True)
-    weights = json.loads((source / "objective.json").read_text())["variables"]
-    lp = (source / "model.lp").read_text()
-    _, constraints = lp.split("\nSubject To\n", 1)
-    expression = " + ".join(weights)
-    (target / "model.lp").write_text(
-        f"Minimize\n objective: 0 {weights[0]}\nSubject To\n pilot_limit: "
-        f"{expression} <= {limit}\n{constraints}"
-    )
-    for suffix in ("cnf", "mzn", "smt2"):
-        render(source / f"model.{suffix}", target / f"model.{suffix}", limit)
 
 
 def solve_rc2(source):
@@ -225,7 +219,7 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0, configuratio
     inputs = folder / "inputs" if generated else source
     preparation_start = time.monotonic()
     if generated:
-        prepare_threshold(source, inputs, limit, run_remaining.render)
+        prepare_native_threshold(source, inputs, limit, run_remaining.render)
     elif feasibility and int(source.name.rsplit("-w", 1)[-1]) != limit:
         raise ValueError("staged threshold differs from the manifest")
     model = read_lp(inputs / "model.lp") if generated else original
@@ -286,7 +280,7 @@ def trial(benchmark, engine, root, output, revision, repeat, cpu=0, configuratio
     status = STATUS.get(run["status"], "error")
     semantic_seconds = None
     if benchmark.campaign in {"linear_calibration", "trail_comparison_01"} and (run.get("witness") or {}).get("valid"):
-        from .linear_calibration import verify_trial
+        from scripts.verify_trail import verify_trial
 
         semantic_start = time.monotonic()
         try:

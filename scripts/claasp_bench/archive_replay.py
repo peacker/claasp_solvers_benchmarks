@@ -12,10 +12,10 @@ import sys
 
 from schemas.campaign import NAME, SHA1, SHA256, check_keys, describe_trial, read_object, stable_id
 from schemas.schema import benchmark_from_dict, validate_result
+from scripts.generate_model import generate_native_inputs, prepare_native_threshold
 
 from .metadata import BARE_METAL_RUNNER
-from .option_screen import sha256_file
-from .results import write_json
+from .results import sha256_file, write_json
 
 ARCHIVE_SERVERS = {"claasp-v32": "legacy-docker", "bare-metal": "private-epyc-bare-metal",
                    "craft08": "private-epyc-bare-metal"}
@@ -154,14 +154,12 @@ def archived_input_digest(row):
 
 
 def prepare_native(row, case, root, scratch):
-    from .bare_metal import prepare_threshold
-    from .maxsat import COMMANDS
+    from .bare_metal import COMMANDS
     from .upstream_solver_io import write_wcnf
-    from .native_inputs import generate, render
 
     source = root / "claasp" / case.execution.task["source_case"]
     if not source.is_dir():
-        generate(case, source)
+        generate_native_inputs(case, source)
     provenance = row["provenance"]
     if provenance.get("source_lp_sha256") and sha256_file(source / "model.lp") != provenance["source_lp_sha256"]:
         raise ValueError(f"{case.id}: regenerated base LP differs from the recorded digest")
@@ -169,7 +167,7 @@ def prepare_native(row, case, root, scratch):
     inputs = source
     if case.goal == "decide_weight_threshold" and (source / "objective.json").is_file():
         inputs = scratch / "threshold"
-        prepare_threshold(source, inputs, case.execution.task["weight_limit"], render)
+        prepare_native_threshold(source, inputs, case.execution.task["weight_limit"])
     if engine in COMMANDS:
         weights = json.loads((source / "objective.json").read_text())["dimacs_ids"]
         selected = scratch / "model.wcnf"
@@ -214,7 +212,7 @@ def recipe(spec, manifest, path, row, slot, ref, repo_url):
         limitations = ["The native replay uses the supplied historical solver suite and tool variants."]
         if not solver_digest(spec, row):
             limitations.append("The archive does not identify the exact solver executable checksum.")
-        generator = f"{repo_url}/blob/{ref}/scripts/claasp_bench/native_inputs.py"
+        generator = f"{repo_url}/blob/{ref}/scripts/generate_model.py"
     solver = row.get("solver_output", {})
     replay = {
         "campaign_url": f"{repo_url}/blob/{ref}/{manifest}",

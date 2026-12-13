@@ -4,11 +4,21 @@ from __future__ import annotations
 
 import json
 from collections import Counter, defaultdict
+from hashlib import sha256
 from pathlib import Path
 from statistics import median
 from typing import Any, Iterable
 
 from schemas.schema import validate_result
+
+
+def sha256_file(path):
+    # The containers ship Python 3.10.
+    with path.open("rb") as stream:
+        digest = sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def write_json(path: Path, data: Any) -> None:
