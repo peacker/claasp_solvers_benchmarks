@@ -155,7 +155,8 @@ def archived_input_digest(row):
 
 def prepare_native(row, case, root, scratch):
     from .bare_metal import prepare_threshold
-    from .maxsat import COMMANDS, write_wcnf
+    from .maxsat import COMMANDS
+    from .upstream_solver_io import write_wcnf
     from .native_inputs import generate, render
 
     source = root / "claasp" / case.execution.task["source_case"]

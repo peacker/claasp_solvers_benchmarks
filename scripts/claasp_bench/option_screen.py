@@ -13,8 +13,10 @@ import time
 
 from .known_answer import KnownAnswer
 from .linear_calibration import build_relation, speck_suite_models
-from .maxsat import read_answer, write_wcnf
 from .native_inputs import at_most
+from .upstream_solver_io import (
+    kissat_command, maxsat_command, read_kissat_answer, read_maxsat_answer, verified_wcnf_cost, write_wcnf,
+)
 
 ROUTES = {
     "kissat": ("decide_weight_threshold", "SAT"),
@@ -151,6 +153,12 @@ def write_json(path, value):
 
 
 def verify_witness(path, model, expected_cost):
+    if expected_cost is not None and path.suffix == ".wcnf":
+        penalty = verified_wcnf_cost(path, model)
+        if penalty is not None:
+            if penalty != expected_cost:
+                raise ValueError(f"witness cost {penalty} differs from solver cost {expected_cost}")
+            return
     values = {}
     with path.open() as source:
         lines = (line.split() for line in source if line.strip() and not line.startswith("c"))
@@ -184,30 +192,21 @@ def verify_witness(path, model, expected_cost):
 
 
 def solver_command(solver, binary, options, seed, source):
-    common = {
-        "kissat": [f"--seed={seed}"],
-        "open-wbo": ["-verbosity=0", "-algorithm=5", f"-rnd-seed={seed}"],
-    }
-    return [str(binary), *common[solver], *options, str(source)]
+    if solver == "kissat":
+        return kissat_command(binary, source, seed=seed, options=options)
+    if solver == "open-wbo":
+        return maxsat_command(binary, source, options=("-verbosity=0", "-algorithm=5", f"-rnd-seed={seed}", *options))
+    raise KeyError(solver)
 
 
 def collect_answer(solver, source, log, code):
     if solver == "kissat":
-        if code not in {10, 20}:
-            raise ValueError(f"unexpected Kissat exit {code}")
-        status = "sat" if code == 10 else "unsat"
-        cost = witness = None
-        stdout = log.splitlines()
-        expected = "s SATISFIABLE" if status == "sat" else "s UNSATISFIABLE"
-        if expected not in stdout:
-            raise ValueError("Kissat status disagrees with its exit code")
-        if status == "sat":
-            witness = [int(bit) for line in stdout if line.startswith("v ")
-                       for bit in line[2:].split() if bit != "0"]
+        status, witness = read_kissat_answer(log, code)
+        cost = None
     else:
         with source.open() as stream:
             variables = int(stream.readline().split()[2])
-        status, cost, witness = read_answer(log, variables)
+        status, cost, witness = read_maxsat_answer(log, variables, returncode=code)
         if (code, status) not in {(20, "infeasible"), (30, "optimal"), (10, "feasible")}:
             raise ValueError(f"inconsistent Open-WBO answer {status} with exit {code}")
     if witness is not None:
@@ -239,7 +238,7 @@ def run_trial(solver, command, source, destination, seconds, timer):
     elif solver == "open-wbo":
         with source.open() as stream:
             variables = int(stream.readline().split()[2])
-        _, cost, witness = read_answer(log.read_text(errors="replace"), variables)
+        _, cost, witness = read_maxsat_answer(log.read_text(errors="replace"), variables, returncode=None)
         if cost is not None and witness is not None:
             verify_witness(source, witness, cost)
             status.update(objective=cost, witness_verified=True)

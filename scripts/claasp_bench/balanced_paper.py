@@ -14,10 +14,10 @@ import sys
 import time
 
 from .linear_calibration import export_case, speck_suite_models, verify_lowering
-from .maxsat import read_answer, write_wcnf
 from .native_inputs import at_most
 from .metadata import CONTAINER_PLATFORM, machine_metadata
 from .option_screen import now, sha256_file, verify_witness, write_json
+from .upstream_solver_io import kissat_command, maxsat_command, read_kissat_answer, read_maxsat_answer, write_wcnf
 
 FAMILIES = {"kissat": "SAT", "open-wbo": "MAXSAT", "z3": "SMT", "chuffed": "CP",
             "cp-sat": "CP-SAT", "scip": "MILP", "roundingsat": "PB"}
@@ -72,17 +72,17 @@ def sat_optimize(binaries, source, run, weights, seconds):
         remain = seconds - (time.monotonic() - start)
         if remain <= 0:
             break
-        command = [str(binaries / "kissat"), "--seed=1", str(query)]
+        command = kissat_command(binaries / "kissat", query, seed=1)
         duration, code, log, rss = timed(binaries, command, run / f"{tag}.log", remain)
         peak = max(peak, rss or 0)
         queries.append({"command": command, "threshold": limit, "exit_code": code, "wall_seconds": duration})
         if code in {124, 137}:
             break
-        if code == 20 and "s UNSATISFIABLE" in log and limit is not None:
+        answer, literals = read_kissat_answer(log, code)
+        if answer == "unsat" and limit is not None:
             lb = limit + 1
-        elif code == 10 and "s SATISFIABLE" in log:
-            witness = [int(v) for line in log.splitlines() if line.startswith("v ")
-                       for v in line[2:].split() if v != "0" and abs(int(v)) <= count]
+        elif answer == "sat":
+            witness = [literal for literal in literals if abs(literal) <= count]
             verify_witness(base, witness, None)
             upper = objective(witness, weights)
             if not lb <= upper or (limit is not None and upper > limit):
@@ -124,9 +124,11 @@ def scip_worker(source, seconds):
 
 
 def model_command(binaries, source, engine, seconds):
+    if engine == "open-wbo":
+        name = "model.wcnf"
+        return maxsat_command(binaries / engine, source / name,
+                              options=("-verbosity=0", "-algorithm=5", "-rnd-seed=1", "-rnd-freq=0.01")), name
     requests = {
-        "open-wbo": ("model.wcnf", [str(binaries / "open-wbo"), "-verbosity=0", "-algorithm=5",
-                                    "-rnd-seed=1", "-rnd-freq=0.01"]),
         "roundingsat": ("model.opb", [str(binaries / "roundingsat"), "--print-sol=1", "--verbosity=0"]),
         "z3": ("optimize.smt2", [str(binaries / "z3"), "-smt2"]),
         "scip": ("model.lp", [sys.executable, "-m", "scripts.claasp_bench.balanced_paper", "--scip-worker",
@@ -146,7 +148,7 @@ def model_command(binaries, source, engine, seconds):
 
 def replay_command(source, engine, seconds):
     if engine == "kissat":
-        return ["bin/kissat", "--seed=1", str(source / "model.cnf")]
+        return kissat_command(Path("bin/kissat"), source / "model.cnf", seed=1)
     command, _ = model_command(Path("bin"), source, engine, seconds)
     if engine == "scip":
         command[0] = "python3"
@@ -171,7 +173,7 @@ def native_optimize(binaries, source, run, engine, weights, seconds):
     hard_limit = code in {124, 137}
     status, value, bound, witness, first = "timeout", None, None, None, None
     if engine == "open-wbo":
-        token, value, witness = read_answer(log, len(columns))
+        token, value, witness = read_maxsat_answer(log, len(columns), returncode=None if hard_limit else code)
         if token == "optimal" and code == 30:
             status, bound = "optimum", value
         elif hard_limit:
