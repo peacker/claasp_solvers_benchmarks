@@ -4,7 +4,7 @@ from fractions import Fraction
 from math import log2
 import subprocess
 
-from scripts.claasp_bench.upstream_solver_io import kissat_command, read_kissat_answer
+from scripts.execution.upstream_solver_io import kissat_command, read_kissat_answer
 from scripts.generate_model import build_relation
 
 

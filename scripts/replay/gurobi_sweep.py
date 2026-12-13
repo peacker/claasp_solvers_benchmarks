@@ -12,13 +12,13 @@ from random import Random
 from statistics import mean
 from types import SimpleNamespace
 
-from .bare_metal import STATUS, read_lp, refresh_records
+from scripts.replay.bare_metal import STATUS, read_lp, refresh_records
 from scripts.verify_trail import verify_trial
-from .metadata import BARE_METAL_PLATFORM, BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
-from .peak_memory import collect_peak_memory
-from .results import load_result_records, summarize, write_json
-from .solver_config import native_gurobi, parse_solver_configurations
-from .socket_qualification import LANES, bind_lane, distribute_by_budget, qualify
+from scripts.metadata import BARE_METAL_PLATFORM, BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
+from scripts.execution.peak_memory import collect_peak_memory
+from scripts.results import load_result_records, summarize, write_json
+from scripts.execution.solver_config import native_gurobi, parse_solver_configurations
+from scripts.execution.socket_qualification import LANES, bind_lane, distribute_by_budget, qualify
 
 CAMPAIGN = "gurobi_strategy_sweep"
 CONFIGURATIONS = parse_solver_configurations({"gurobi": [

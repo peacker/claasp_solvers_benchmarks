@@ -6,7 +6,7 @@ from time import monotonic
 import unittest
 from unittest.mock import patch
 
-from scripts.claasp_bench import equivalence
+from scripts import equivalence
 
 
 class EquivalenceTests(unittest.TestCase):

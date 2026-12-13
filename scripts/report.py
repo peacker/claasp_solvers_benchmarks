@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .results import NOT_RECORDED, load_result_records, reported_values, summarize
+from scripts.results import NOT_RECORDED, load_result_records, reported_values, summarize
 
 
 def _fmt_seconds(value: object) -> str:

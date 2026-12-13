@@ -9,9 +9,9 @@ import time
 
 from scripts.generate_model import cases_suffix
 
-from .known_answer import KnownAnswer
-from .results import sha256_file
-from .upstream_solver_io import (
+from scripts.execution.known_answer import KnownAnswer
+from scripts.results import sha256_file
+from scripts.execution.upstream_solver_io import (
     kissat_command, maxsat_command, read_kissat_answer, read_maxsat_answer, verified_wcnf_cost,
 )
 

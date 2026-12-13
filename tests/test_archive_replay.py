@@ -2,14 +2,17 @@
 
 import json
 from pathlib import Path
+from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from scripts import run_campaign
-from scripts.claasp_bench import archive_replay
-from scripts.claasp_bench.worker import run_worker
+from scripts.execution.runner import DockerRunner
+from scripts.loader import load_benchmarks
+from scripts.replay import archive_replay
+from scripts.replay.worker import run_worker
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -91,6 +94,20 @@ class ArchiveReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "immutable --legacy-image"):
             archive_replay.prepare_legacy_replay(ROOT, args, {}, {}, None)
 
+    def test_legacy_docker_runner_uses_the_replay_worker(self):
+        manifest = ROOT / "benchmarks/smoke/aes_differential_find_one_r1b128k128_all_models.json"
+        benchmark, = load_benchmarks(manifest)
+        runner = DockerRunner(ROOT, image="test-archive-image", mount_source=False)
+        with TemporaryDirectory() as temp, patch(
+            "scripts.execution.runner.subprocess.run",
+            return_value=CompletedProcess([], 1, "", ""),
+        ) as docker:
+            runner.run(benchmark, Path(temp))
+        self.assertEqual(
+            docker.call_args.args[0][-4:],
+            ["test-archive-image", "bash", "-lc", "sage -python -m scripts.replay.worker /bench/benchmark.json"],
+        )
+
     def test_legacy_worker_filters_to_one_verified_solver(self):
         path = ROOT / "benchmarks/smoke/aes_differential_find_one_r1b128k128_all_models.json"
         archived = {"claasp_version": "v3.2.0", "family": "sat", "solver": "CADICAL_EXT",
@@ -99,7 +116,7 @@ class ArchiveReplayTests(unittest.TestCase):
                    for name in ["CADICAL_EXT", "KISSAT_EXT"]]
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"CLAASP_BENCH_ARCHIVE_SELECTION": json.dumps(archived)}):
             target = Path(temp) / "result.json"
-            with patch("scripts.claasp_bench.worker._claasp_version", return_value="v3.2.0"),                     patch("scripts.claasp_bench.worker._available_solver_rows", return_value=solvers),                     patch("scripts.claasp_bench.worker._monitor_solver",
+            with patch("scripts.replay.worker._claasp_version", return_value="v3.2.0"),                     patch("scripts.replay.worker._available_solver_rows", return_value=solvers),                     patch("scripts.replay.worker._monitor_solver",
                           return_value=({"solver_output": {}}, 1)) as monitor:
                 run_worker(path, target)
                 self.assertEqual(monitor.call_count, 1)

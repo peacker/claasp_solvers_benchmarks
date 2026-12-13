@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.claasp_bench.upstream_solver_io import read_maxsat_answer, write_wcnf
+from scripts.execution.upstream_solver_io import read_maxsat_answer, write_wcnf
 
 
 class MaxsatEncodingTests(unittest.TestCase):
@@ -26,5 +26,5 @@ class MaxsatEncodingTests(unittest.TestCase):
             read_maxsat_answer("o 2\ns OPTIMUM FOUND\n", 3, returncode=30)
 
     def test_old_claasp_pin_can_still_decode_historical_answers(self):
-        with patch("scripts.claasp_bench.upstream_solver_io._claasp_attribute", return_value=None):
+        with patch("scripts.execution.upstream_solver_io._claasp_attribute", return_value=None):
             self.assertEqual(read_maxsat_answer("o 1\ns OPTIMUM FOUND\nv 1\n", 1), ("optimal", 1, [1]))

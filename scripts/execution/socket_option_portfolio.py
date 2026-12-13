@@ -11,9 +11,9 @@ import sys
 from threading import Barrier
 import time
 
-from .known_answer import KnownAnswer
-from .option_screen import OPTIONS, collect_answer, now, solver_command, write_json
-from .socket_qualification import MEDIAN_TOLERANCE, TRIAL_TOLERANCE
+from scripts.execution.known_answer import KnownAnswer
+from scripts.execution.option_screen import OPTIONS, collect_answer, now, solver_command, write_json
+from scripts.execution.socket_qualification import MEDIAN_TOLERANCE, TRIAL_TOLERANCE
 
 WORKER = """
 import os, sys

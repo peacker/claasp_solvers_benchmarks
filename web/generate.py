@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from schemas.taxonomy import TAXONOMY
-from scripts.claasp_bench.results import load_result_records, reported_values, summarize, write_json
+from scripts.results import load_result_records, reported_values, summarize, write_json
 
 
 HTML = """<!doctype html>

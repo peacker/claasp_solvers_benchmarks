@@ -17,10 +17,10 @@ import time
 
 from scripts.generate_model import prepare_native_threshold
 
-from .metadata import BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
-from .peak_memory import collect_peak_memory
-from .solver_config import native_gurobi, parse_solver_configurations
-from .upstream_solver_io import maxsat_command, read_maxsat_answer, write_wcnf
+from scripts.metadata import BARE_METAL_RUNNER, annotate_bare_metal, machine_metadata
+from scripts.execution.peak_memory import collect_peak_memory
+from scripts.execution.solver_config import native_gurobi, parse_solver_configurations
+from scripts.execution.upstream_solver_io import maxsat_command, read_maxsat_answer, write_wcnf
 
 
 COMMANDS = {
@@ -74,7 +74,7 @@ def rc2_trial(source, folder, model, seconds, cpu):
 
     command = ["taskset", "-c", str(cpu), "/usr/bin/time", "-o",
                str(folder / "resource.txt"), "-f", TIME, sys.executable,
-               "-m", "scripts.claasp_bench.bare_metal", "--rc2-worker", str(source)]
+               "-m", "scripts.replay.bare_metal", "--rc2-worker", str(source)]
     start = time.monotonic()
     with (folder / "solver.log").open("w") as log:
         proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -358,8 +358,8 @@ def refresh_records(records, output, summarize, write_json):
 
 
 def main():
-    from .loader import load_benchmarks
-    from .results import summarize, write_json
+    from scripts.loader import load_benchmarks
+    from scripts.results import summarize, write_json
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifests", type=Path, nargs="?")

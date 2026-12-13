@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 from statistics import median
 
-from .loader import iter_manifest_paths
-from .results import load_result_records
+from scripts.loader import iter_manifest_paths
+from scripts.results import load_result_records
 
 
 CONCLUSIVE = {"sat", "unsat", "optimum"}

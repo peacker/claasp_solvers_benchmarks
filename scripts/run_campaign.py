@@ -17,18 +17,19 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from schemas.campaign import SERVERS, expand_campaign, read_case, stable_id
-from scripts.claasp_bench import archive_replay, balanced_paper
-from scripts.claasp_bench.metadata import machine_metadata
-from scripts.claasp_bench.known_answer import KnownAnswer, run_known_answer_checks
-from scripts.claasp_bench.option_screen import (
+from scripts.execution import balanced_paper
+from scripts.execution.known_answer import KnownAnswer, run_known_answer_checks
+from scripts.execution.option_screen import (
     OPTIONS, ROUTES, known_answer_controls, now, run_trial,
     solver_command, unavailable, verify_build, write_json,
 )
-from scripts.claasp_bench.results import append_jsonl, sha256_file
-from scripts.claasp_bench.socket_option_portfolio import (
+from scripts.execution.socket_option_portfolio import (
     check_cross_socket_timing, portfolio, topology, worker_commands,
 )
 from scripts.generate_model import cases_suffix, generate_common_weight_inputs, generate_input
+from scripts.metadata import machine_metadata
+from scripts.replay import archive_replay
+from scripts.results import append_jsonl, sha256_file
 
 
 REPO = Path(__file__).resolve().parents[1]

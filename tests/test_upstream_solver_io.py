@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from scripts.claasp_bench import upstream_solver_io
+from scripts.execution import upstream_solver_io
 
 
 class UpstreamSolverIOTests(unittest.TestCase):

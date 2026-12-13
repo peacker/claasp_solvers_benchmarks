@@ -14,9 +14,9 @@ from time import monotonic
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.claasp_bench.loader import load_benchmarks
-from scripts.claasp_bench.results import sha256_file, write_json
-from scripts.claasp_bench.upstream_solver_io import write_wcnf
+from scripts.loader import load_benchmarks
+from scripts.results import sha256_file, write_json
+from scripts.execution.upstream_solver_io import write_wcnf
 
 
 TRAIL_EXPORT_CAMPAIGNS = {"linear_calibration", "trail_comparison_01"}
