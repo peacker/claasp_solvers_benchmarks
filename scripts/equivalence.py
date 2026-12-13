@@ -14,7 +14,7 @@ import signal
 import subprocess
 from time import monotonic
 
-from .results import write_json
+from scripts.results import write_json
 
 
 Assignment = dict[str, int]
@@ -188,7 +188,7 @@ def check_equivalence(backends, source, output, variables, projection, verify, d
 
 
 def prepare(capsule, staged_models, manifests, model_files, analysis, endpoints):
-    from .loader import load_benchmarks
+    from scripts.loader import load_benchmarks
 
     verification = json.loads((staged_models / "verification.json").read_text())
     inputs = {name: sha for sha, name in (

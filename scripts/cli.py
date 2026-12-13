@@ -6,10 +6,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from .loader import check_file_names, load_benchmarks
-from .report import markdown_report
-from .results import append_jsonl, summarize, write_json
-from .runner import runner_for
+from scripts.loader import check_file_names, load_benchmarks
+from scripts.report import markdown_report
+from scripts.results import append_jsonl, summarize, write_json
+from scripts.execution.runner import runner_for
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:

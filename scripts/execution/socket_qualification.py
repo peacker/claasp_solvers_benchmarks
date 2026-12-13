@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from statistics import median
 
-from .results import write_json
+from scripts.results import write_json
 
 LANES = ((0, 0), (64, 1))  # (first physical CPU, socket and local NUMA node)
 REPEATS = 3

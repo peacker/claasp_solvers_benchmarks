@@ -27,11 +27,11 @@ jobs:
         uses: actions/configure-pages@v6
       - name: Validate manifests
         run: |
-          python -m scripts.claasp_bench validate benchmarks
-          python -m scripts.claasp_bench validate tests/fixtures
+          python -m scripts validate benchmarks
+          python -m scripts validate tests/fixtures
           python -u scripts/run_campaign.py preview > expanded-campaigns.jsonl
       - name: Run synthetic fixture benchmarks
-        run: python -m scripts.claasp_bench run tests/fixtures --output _build/fixtures --runner synthetic --fail-on-benchmark-error
+        run: python -m scripts run tests/fixtures --output _build/fixtures --runner synthetic --fail-on-benchmark-error
       - name: Test benchmark harness
         run: python -m unittest discover -s tests
       - name: Load published and archived results
@@ -41,8 +41,8 @@ jobs:
           import shutil
 
           from schemas.campaign import SHA1, read_object
-          from scripts.claasp_bench.metadata import BARE_METAL_PLATFORM, BARE_METAL_RUNNER, CONTAINER_PLATFORM
-          from scripts.claasp_bench.results import append_jsonl, load_result_records
+          from scripts.metadata import BARE_METAL_PLATFORM, BARE_METAL_RUNNER, CONTAINER_PLATFORM
+          from scripts.results import append_jsonl, load_result_records
 
           pins = {Path("CLAASP_REVISION").read_text().strip()}
           for manifest in Path("benchmarks/archived").rglob("campaign.json"):
@@ -72,9 +72,9 @@ jobs:
               shutil.copytree("_build/fixtures", report_input)
           PYTHON
       - name: Generate Markdown report
-        run: python -m scripts.claasp_bench report _build/report-input --output _build/report-input/report.md
+        run: python -m scripts report _build/report-input --output _build/report-input/report.md
       - name: Generate static site
-        run: python -m scripts.claasp_bench site _build/report-input --output _site
+        run: python -m scripts site _build/report-input --output _site
       - name: Upload benchmark artifacts
         uses: actions/upload-artifact@v4
         with:

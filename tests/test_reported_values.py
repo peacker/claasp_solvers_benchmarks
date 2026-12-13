@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unittest
 
-from scripts.claasp_bench.results import NOT_APPLICABLE, NOT_RECORDED, reported_values
+from scripts.results import NOT_APPLICABLE, NOT_RECORDED, reported_values
 
 
 ROOT = Path(__file__).resolve().parents[1]

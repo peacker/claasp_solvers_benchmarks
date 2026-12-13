@@ -14,10 +14,10 @@ import time
 
 from scripts.generate_model import render_cnf_threshold
 
-from .metadata import CONTAINER_PLATFORM, machine_metadata
-from .option_screen import now, verify_witness, write_json
-from .results import sha256_file
-from .upstream_solver_io import kissat_command, maxsat_command, read_kissat_answer, read_maxsat_answer
+from scripts.metadata import CONTAINER_PLATFORM, machine_metadata
+from scripts.execution.option_screen import now, verify_witness, write_json
+from scripts.results import sha256_file
+from scripts.execution.upstream_solver_io import kissat_command, maxsat_command, read_kissat_answer, read_maxsat_answer
 
 FAMILIES = {"kissat": "SAT", "open-wbo": "MAXSAT", "z3": "SMT", "chuffed": "CP",
             "cp-sat": "CP-SAT", "scip": "MILP", "roundingsat": "PB"}
@@ -120,7 +120,7 @@ def model_command(binaries, source, engine, seconds):
     requests = {
         "roundingsat": ("model.opb", [str(binaries / "roundingsat"), "--print-sol=1", "--verbosity=0"]),
         "z3": ("optimize.smt2", [str(binaries / "z3"), "-smt2"]),
-        "scip": ("model.lp", [sys.executable, "-m", "scripts.claasp_bench.balanced_paper", "--scip-worker",
+        "scip": ("model.lp", [sys.executable, "-m", "scripts.execution.balanced_paper", "--scip-worker",
                               str(max(.1, seconds - 1))]),
     }
     if engine in {"chuffed", "cp-sat"}:

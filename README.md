@@ -12,7 +12,9 @@ Each benchmark encodes a cryptanalytic challenge (XOR differential/linear trail 
 
 - [benchmarks/](benchmarks/) holds campaign manifests and protocols.
 - [scripts/](scripts/) holds the campaign runner, [model generator](scripts/generate_model.py),
-  and verification tools.
+  and verification tools. [Execution](scripts/execution/) handles solver runs
+  and preparation checks. [Replay](scripts/replay/) handles archived trials
+  and their recorded solver environments.
 - [schemas/](schemas/) holds the shared Python definitions for manifests,
   results, and benchmark categories.
 - [results/](results/) holds reviewed result bundles under
@@ -23,7 +25,7 @@ Each benchmark encodes a cryptanalytic challenge (XOR differential/linear trail 
 - [.github/workflows/](.github/workflows/) holds the CI and Pages workflow.
 
 Run repository CLI commands from the repository root with
-`python -m scripts.claasp_bench`. Use `_build/` for local output.
+`python -m scripts`. Use `_build/` for local output.
 
 ## Submit a campaign
 
@@ -143,7 +145,7 @@ All segments are lowercase and separated by underscores. The params segment uses
 | `speck_linear_find_all_fixed_weight_multicores_r2b8k16w1_all_models.json` | Speck-8/16 · linear · enumerate fixed-weight-1 · multi-core · 2 rounds · all model families |
 | `speck_differential_find_one_r5b32k64_sat_v2.json` | same as first row, second version (note: `v2`) |
 
-The naming convention is enforced by `python -m scripts.claasp_bench validate benchmarks` (run in CI on every push and pull request) and by the unit test `test_benchmark_file_names_follow_naming_convention`.
+The naming convention is enforced by `python -m scripts validate benchmarks` (run in CI on every push and pull request) and by the unit test `test_benchmark_file_names_follow_naming_convention`.
 
 ---
 
@@ -199,7 +201,7 @@ CI validates the manifest, runs fixture checks, and previews the dashboard. Time
 Before opening a PR, validate locally:
 
 ```bash
-python -m scripts.claasp_bench validate benchmarks
+python -m scripts validate benchmarks
 ```
 
 ---
@@ -209,26 +211,26 @@ python -m scripts.claasp_bench validate benchmarks
 Validate all benchmark definitions:
 
 ```bash
-python -m scripts.claasp_bench validate benchmarks
+python -m scripts validate benchmarks
 ```
 
 Run deterministic fixture benchmarks (no Docker required):
 
 ```bash
-python -m scripts.claasp_bench run tests/fixtures --output _build/fixtures --runner synthetic
+python -m scripts run tests/fixtures --output _build/fixtures --runner synthetic
 ```
 
 Run the smoke benchmark suite with Docker:
 
 ```bash
-python -m scripts.claasp_bench run benchmarks/smoke --output _build/smoke --runner docker
+python -m scripts run benchmarks/smoke --output _build/smoke --runner docker
 ```
 
 Generate reports:
 
 ```bash
-python -m scripts.claasp_bench report results --output _build/report.md
-python -m scripts.claasp_bench site results --output _site
+python -m scripts report results --output _build/report.md
+python -m scripts site results --output _site
 ```
 
 ---
@@ -245,15 +247,15 @@ On the bare-metal server, use a sibling checkout of this harness and the prepare
 
 ```sh
 export PYTHONPATH="$PWD:$PWD/../suite-v1:$PWD/../suite-v1/solvers/python:$PWD/../suite-v1/solvers/pilot-python"
-python3 -m scripts.claasp_bench.bare_metal benchmarks/pilot \
+python3 -m scripts.replay.bare_metal benchmarks/pilot \
   --root ../suite-v1 --output ../suite-v1/runs/pilot-v5 --dry-run
-python3 -m scripts.claasp_bench.bare_metal benchmarks/pilot \
+python3 -m scripts.replay.bare_metal benchmarks/pilot \
   --root ../suite-v1 --output ../suite-v1/runs/pilot-v5
 ```
 
 The pilot and follow-up published separate result sets. The [historical launch scripts](https://github.com/peacker/claasp_solvers_benchmarks/tree/5024f66225c786c2337b02dbb2e6ffdf8df0d409/scripts) are available at the revision before their removal.
 
-The pilot uses 10 cases, one physical core, and 300 seconds per solver. Completed runs are resumable from per-trial records. For the follow-up, `python3 -m scripts.claasp_bench.bare_metal_followup` selects one conclusive case per task, analysis, and decision outcome, favoring cases completed by multiple solver families in 5–120 seconds. These are calibration follow-ups and should be reported separately from independent evaluation cases. The follow-up can request 1, 8, and 32 cores with three trials per configuration. Gurobi is capped at eight threads on this server, and the RC2 configuration uses one core.
+The pilot uses 10 cases, one physical core, and 300 seconds per solver. Completed runs are resumable from per-trial records. For the follow-up, `python3 -m scripts.replay.bare_metal_followup` selects one conclusive case per task, analysis, and decision outcome, favoring cases completed by multiple solver families in 5–120 seconds. These are calibration follow-ups and should be reported separately from independent evaluation cases. The follow-up can request 1, 8, and 32 cores with three trials per configuration. Gurobi is capped at eight threads on this server, and the RC2 configuration uses one core.
 
 ## Continuous benchmark site
 
@@ -379,9 +381,9 @@ solver backends. For the published fixed-endpoint linear cases, create
 a validation capsule from the verified model exports:
 
 ```sh
-python3 -m scripts.claasp_bench.equivalence CAPSULE --prepare STAGED_EXPORT \
+python3 -m scripts.equivalence CAPSULE --prepare STAGED_EXPORT \
   --manifests benchmarks/trail-comparison-01
-PYTHONPATH=/path/to/pinned/claasp/src python3 -m scripts.claasp_bench.equivalence CAPSULE
+PYTHONPATH=/path/to/pinned/claasp/src python3 -m scripts.equivalence CAPSULE
 ```
 
 Use the CLAASP revision recorded in the capsule and install the selected

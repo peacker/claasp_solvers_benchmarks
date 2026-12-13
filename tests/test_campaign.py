@@ -11,11 +11,11 @@ from unittest.mock import patch
 
 from schemas.campaign import expand_campaign
 from scripts import generate_model, run_campaign
-from scripts.claasp_bench import option_screen
-from scripts.claasp_bench.archive_replay import load_archive
+from scripts.execution import option_screen
+from scripts.replay.archive_replay import load_archive
 from scripts.run_campaign import approved_blocks, recipe, trial_blocks
-from scripts.claasp_bench.loader import load_benchmarks
-from scripts.claasp_bench.socket_option_portfolio import cross_socket_timing_report
+from scripts.loader import load_benchmarks
+from scripts.execution.socket_option_portfolio import cross_socket_timing_report
 
 REPO = Path(__file__).resolve().parents[1]
 EXAMPLE = Path("benchmarks/campaign-example/campaign.json")

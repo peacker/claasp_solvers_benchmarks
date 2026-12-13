@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from math import isclose
 
-from .results import write_json
+from scripts.results import write_json
 
 
 @dataclass(frozen=True)

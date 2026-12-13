@@ -14,8 +14,8 @@ from schemas.campaign import NAME, SHA1, SHA256, check_keys, describe_trial, rea
 from schemas.schema import benchmark_from_dict, validate_result
 from scripts.generate_model import generate_native_inputs, prepare_native_threshold
 
-from .metadata import BARE_METAL_RUNNER
-from .results import sha256_file, write_json
+from scripts.metadata import BARE_METAL_RUNNER
+from scripts.results import sha256_file, write_json
 
 ARCHIVE_SERVERS = {"claasp-v32": "legacy-docker", "bare-metal": "private-epyc-bare-metal",
                    "craft08": "private-epyc-bare-metal"}
@@ -154,8 +154,8 @@ def archived_input_digest(row):
 
 
 def prepare_native(row, case, root, scratch):
-    from .bare_metal import COMMANDS
-    from .upstream_solver_io import write_wcnf
+    from scripts.replay.bare_metal import COMMANDS
+    from scripts.execution.upstream_solver_io import write_wcnf
 
     source = root / "claasp" / case.execution.task["source_case"]
     if not source.is_dir():
@@ -197,7 +197,7 @@ def recipe(spec, manifest, path, row, slot, ref, repo_url):
     if legacy:
         commands.append(join([*args, "--output", "replay"]) + ' --legacy-image "${CLAASP_V32_IMAGE:?Set CLAASP_V32_IMAGE to an immutable v3.2.0 image reference}"')
         limitations = ["The archive records the CLAASP version and solver settings. It does not identify the original CLAASP source commit or Docker image digest."]
-        generator = f"{repo_url}/blob/{ref}/scripts/claasp_bench/worker.py"
+        generator = f"{repo_url}/blob/{ref}/scripts/replay/worker.py"
     else:
         commands.extend([
             join(["git", "clone", "https://github.com/Crypto-TII/claasp", "claasp-source"]),
@@ -234,7 +234,7 @@ def recipe(spec, manifest, path, row, slot, ref, repo_url):
 
 
 def prepare_legacy_replay(repo, args, description, row, case):
-    from .runner import DockerRunner
+    from scripts.execution.runner import DockerRunner
 
     image = args.legacy_image
     if not image or not re.search(r"(?:@sha256:|^sha256:)[0-9a-f]{64}$", image):
@@ -261,7 +261,7 @@ def prepare_legacy_replay(repo, args, description, row, case):
 
 
 def prepare_native_replay(args, description, row, case, root, source, protocol):
-    from .bare_metal import COMMANDS, read_lp, trial
+    from scripts.replay.bare_metal import COMMANDS, read_lp, trial
 
     suite = args.suite_root.resolve(strict=True) if args.suite_root else None
     if not suite:
